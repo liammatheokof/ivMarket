@@ -546,6 +546,44 @@ ordersRouter.post('/suborders/:id/transition', requirePermission('orders'), asyn
         target,
         { name: req.auth!.displayName, role: req.auth!.effectiveRole }
       );
+
+      if (target === 'SUPPLIER_REJECTED' && state.settings.attributionRules?.autoFailoverOnReject) {
+        const orderForFailover = state.orders.find((o) => o.id === sub.orderId);
+        const candidates = rankSupplierCandidates(sub, orderForFailover?.commune || '', state);
+        const best = candidates.find((c) => !c.disqualifiedReason);
+        if (best) {
+          const prevSup = sub.assignedSupplierId;
+          sub.assignedOfferId = best.offerId;
+          sub.assignedSupplierId = best.supplierId;
+          sub.unitPurchasePriceSnapshotXof = best.purchasePriceXof;
+          sub.supplierTotalCostXof = best.purchasePriceXof * sub.quantity;
+          sub.attributionModeUsed = 'AUTO_SCORE';
+          sub.attributionReason = `Failover automatique vers ${best.supplierName} (score ${best.score}/100, fiabilité ${best.reliabilityRate}%).`;
+          sub.status = 'AWAITING_SUPPLIER_CONFIRMATION';
+          sub.rejectionReason = null;
+          sub.updatedAt = now;
+          sub.history.push({
+            id: generateId('h'),
+            fromStatus: 'SUPPLIER_REJECTED',
+            toStatus: 'AWAITING_SUPPLIER_CONFIRMATION',
+            actor: 'Moteur BabiSource',
+            role: req.auth!.effectiveRole,
+            note: `Failover automatique vers ${best.supplierName} (score ${best.score}/100) — confirmation requise.`,
+            createdAt: now,
+          });
+          recomputeOrderOverallStatus(sub.orderId, state);
+          pushAudit(
+            state,
+            'SUBORDER_AUTO_FAILOVER',
+            'SUB_ORDER',
+            sub.id,
+            `Failover automatique ${sub.reference} vers ${best.supplierName}.`,
+            prevSup,
+            best.supplierId,
+            { name: req.auth!.displayName, role: req.auth!.effectiveRole }
+          );
+        }
+      }
       return sub;
     });
     res.json(updated);

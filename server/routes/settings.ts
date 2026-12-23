@@ -37,6 +37,22 @@ const settingsPatchSchema = z.object({
       'LOGISTICS_MANAGER',
     ])
     .optional(),
+  attributionRules: z
+    .object({
+      weights: z.object({
+        stock: z.coerce.number().int().min(0).max(100),
+        reliability: z.coerce.number().int().min(0).max(100),
+        priority: z.coerce.number().int().min(0).max(100),
+        delay: z.coerce.number().int().min(0).max(100),
+        zone: z.coerce.number().int().min(0).max(100),
+        margin: z.coerce.number().int().min(0).max(100),
+      }),
+      minReliabilityPct: z.coerce.number().int().min(0).max(100),
+      autoFailoverOnReject: z.boolean(),
+      preferSameCommune: z.boolean(),
+      excludedSupplierIds: z.array(z.string().trim().min(1).max(120)).max(200),
+    })
+    .optional(),
 });
 
 settingsRouter.patch('/', requirePermission('settings', { useRealRoleOnly: true }), async (req, res) => {
@@ -122,6 +138,28 @@ settingsRouter.patch('/', requirePermission('settings', { useRealRoleOnly: true 
       }
       changes.push({ label: 'Rôle simulé RBAC', before: state.settings.activeDemoRole, after: d.activeDemoRole });
       state.settings.activeDemoRole = d.activeDemoRole as RoleCode;
+    }
+    if (d.attributionRules !== undefined) {
+      const weightSum =
+        d.attributionRules.weights.stock +
+        d.attributionRules.weights.reliability +
+        d.attributionRules.weights.priority +
+        d.attributionRules.weights.delay +
+        d.attributionRules.weights.zone +
+        d.attributionRules.weights.margin;
+      if (weightSum <= 0) {
+        throw Object.assign(new Error('Au moins un critère d’attribution doit avoir un poids supérieur à 0.'), { status: 400 });
+      }
+      const prevRules = JSON.stringify(state.settings.attributionRules || null);
+      const nextNormalized = {
+        ...d.attributionRules,
+        excludedSupplierIds: Array.from(new Set(d.attributionRules.excludedSupplierIds)),
+      };
+      const nextRules = JSON.stringify(nextNormalized);
+      if (prevRules !== nextRules) {
+        changes.push({ label: 'Règles d’attribution', before: prevRules, after: nextRules });
+        state.settings.attributionRules = nextNormalized;
+      }
     }
 
     for (const c of changes) {

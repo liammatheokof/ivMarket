@@ -9,11 +9,15 @@ import {
   Users,
   ScrollText,
   Save,
+  GitBranch,
 } from 'lucide-react';
 import {
   ATTRIBUTION_MODE_LABELS,
+  DEFAULT_ATTRIBUTION_RULES,
   PAYMENT_METHOD_LABELS,
   type AttributionMode,
+  type AttributionRules,
+  type AttributionWeights,
   type PaymentMethod,
   type RoleCode,
 } from '../../shared/types.ts';
@@ -21,7 +25,39 @@ import { api, type BootstrapPayload } from '../lib/api.ts';
 import { UsersRbacPanel } from '../components/settings/UsersRbacPanel.tsx';
 import { AuditLogPanel } from '../components/settings/AuditLogPanel.tsx';
 
-type SettingsTab = 'GENERAL' | 'USERS' | 'SUPABASE' | 'AUDIT';
+type SettingsTab = 'GENERAL' | 'RULES' | 'USERS' | 'SUPABASE' | 'AUDIT';
+
+const WEIGHT_META: Array<{ key: keyof AttributionWeights; label: string; desc: string }> = [
+  { key: 'stock', label: 'Stock vérifié & frais', desc: 'Privilégie les quantités vérifiées récemment.' },
+  { key: 'reliability', label: 'Fiabilité historique', desc: 'Taux de confirmation et de livraison réussie.' },
+  { key: 'priority', label: 'Priorité commerciale (P1/P2/P3)', desc: 'Avantage les fournisseurs contractuels prioritaires.' },
+  { key: 'delay', label: 'Délai de préparation', desc: 'Récompense la rapidité de mise à disposition.' },
+  { key: 'zone', label: 'Couverture géographique', desc: 'Bonus si la commune cliente est couverte.' },
+  { key: 'margin', label: 'Marge unitaire', desc: 'Évite le biais prix d’achat le plus bas seul.' },
+];
+
+const WEIGHT_PRESETS: Array<{ label: string; desc: string; weights: AttributionWeights }> = [
+  {
+    label: 'Équilibré',
+    desc: 'Défaut BabiSource',
+    weights: { stock: 35, reliability: 25, priority: 15, delay: 10, zone: 5, margin: 10 },
+  },
+  {
+    label: 'Fiabilité max',
+    desc: 'Anti-rupture',
+    weights: { stock: 35, reliability: 40, priority: 10, delay: 5, zone: 5, margin: 5 },
+  },
+  {
+    label: 'Rapidité',
+    desc: 'Express Abidjan',
+    weights: { stock: 25, reliability: 20, priority: 10, delay: 25, zone: 15, margin: 5 },
+  },
+  {
+    label: 'Marge',
+    desc: 'Rentabilité',
+    weights: { stock: 25, reliability: 20, priority: 10, delay: 10, zone: 5, margin: 30 },
+  },
+];
 
 const ALL_PAYMENT_METHODS: PaymentMethod[] = [
   'COD',
@@ -42,6 +78,9 @@ export function SettingsView({
 }) {
   const [activeTab, setActiveTab] = useState<SettingsTab>('GENERAL');
   const [settings, setSettings] = useState(data.settings);
+  const [rules, setRules] = useState<AttributionRules>(
+    data.settings.attributionRules || DEFAULT_ATTRIBUTION_RULES
+  );
   const [saving, setSaving] = useState(false);
   const [sbInfo, setSbInfo] = useState<{
     status: string;
@@ -56,6 +95,7 @@ export function SettingsView({
 
   useEffect(() => {
     setSettings(data.settings);
+    setRules(data.settings.attributionRules || DEFAULT_ATTRIBUTION_RULES);
   }, [data.settings]);
 
   const loadSbStatus = async () => {
@@ -157,8 +197,39 @@ export function SettingsView({
     }
   };
 
+  const totalWeight =
+    rules.weights.stock +
+    rules.weights.reliability +
+    rules.weights.priority +
+    rules.weights.delay +
+    rules.weights.zone +
+    rules.weights.margin;
+
+  const handleSaveRules = () => {
+    if (totalWeight <= 0) {
+      notify('error', 'Au moins un critère doit avoir un poids supérieur à 0.');
+      return;
+    }
+    handleSave({ attributionRules: rules });
+  };
+
+  const toggleExcludedSupplier = (supplierId: string) => {
+    setRules((prev) => ({
+      ...prev,
+      excludedSupplierIds: prev.excludedSupplierIds.includes(supplierId)
+        ? prev.excludedSupplierIds.filter((id) => id !== supplierId)
+        : [...prev.excludedSupplierIds, supplierId],
+    }));
+  };
+
   const tabs: Array<{ id: SettingsTab; label: string; icon: typeof SlidersHorizontal; badge?: string }> = [
     { id: 'GENERAL', label: 'Général', icon: SlidersHorizontal },
+    {
+      id: 'RULES',
+      label: 'Règles d’attribution',
+      icon: GitBranch,
+      badge: rules.autoFailoverOnReject ? 'AUTO' : undefined,
+    },
     { id: 'USERS', label: 'Utilisateurs & rôles', icon: Users },
     {
       id: 'SUPABASE',
@@ -433,6 +504,210 @@ export function SettingsView({
         </div>
       )}
 
+      {/* Onglet Configurateur de règles d'attribution */}
+      {activeTab === 'RULES' && (
+        <div className="space-y-6">
+          <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Pondération du moteur d’attribution multi-critères
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Les poids sont normalisés automatiquement sur 100 points lors du classement des fournisseurs.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="font-mono text-xs px-2 py-1 rounded bg-slate-100 text-slate-700">
+                  Total : {totalWeight} pts
+                </span>
+                <button
+                  type="button"
+                  disabled={saving || totalWeight <= 0}
+                  onClick={handleSaveRules}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-teal-700 text-white text-xs font-medium hover:bg-teal-800 disabled:opacity-50"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  {saving ? 'Enregistrement…' : 'Enregistrer les règles'}
+                </button>
+              </div>
+            </div>
+
+            {/* Préréglages rapides */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-medium text-slate-500">Profils rapides :</span>
+              {WEIGHT_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => setRules((prev) => ({ ...prev, weights: { ...preset.weights } }))}
+                  className="px-2.5 py-1.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs text-slate-800 transition-colors"
+                >
+                  <span className="font-medium">{preset.label}</span>
+                  <span className="text-slate-400 ml-1">· {preset.desc}</span>
+                </button>
+              ))}
+            </div>
+
+            {/* Curseurs de poids */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {WEIGHT_META.map((item) => {
+                const value = rules.weights[item.key];
+                const normalizedPct = totalWeight > 0 ? Math.round((value / totalWeight) * 100) : 0;
+                return (
+                  <div key={item.key} className="p-3.5 rounded-md border border-slate-200 bg-slate-50/40 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-semibold text-slate-900">{item.label}</p>
+                        <p className="text-[11px] text-slate-500">{item.desc}</p>
+                      </div>
+                      <span className="font-mono text-xs font-semibold text-teal-800 bg-teal-50 px-2 py-0.5 rounded shrink-0">
+                        {value} ({normalizedPct}%)
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={60}
+                      step={5}
+                      value={value}
+                      onChange={(e) =>
+                        setRules((prev) => ({
+                          ...prev,
+                          weights: { ...prev.weights, [item.key]: Number(e.target.value) },
+                        }))
+                      }
+                      aria-label={`Poids ${item.label}`}
+                      className="w-full accent-teal-700"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Automatisations & garde-fous */}
+            <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+              <h2 className="text-sm font-semibold text-slate-900">Automatisations & garde-fous</h2>
+
+              <label className="block space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-slate-700">Seuil minimal de fiabilité fournisseur</span>
+                  <span className="font-mono font-semibold text-slate-900">
+                    {rules.minReliabilityPct === 0 ? 'Désactivé' : `${rules.minReliabilityPct}%`}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={95}
+                  step={5}
+                  value={rules.minReliabilityPct}
+                  onChange={(e) =>
+                    setRules((prev) => ({ ...prev, minReliabilityPct: Number(e.target.value) }))
+                  }
+                  className="w-full accent-teal-700"
+                />
+                <p className="text-[11px] text-slate-500">
+                  Les fournisseurs avec un historique de livraison inférieur à ce seuil sont exclus du classement automatique.
+                </p>
+              </label>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-md border border-slate-200 bg-slate-50/50 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={rules.autoFailoverOnReject}
+                  onChange={(e) =>
+                    setRules((prev) => ({ ...prev, autoFailoverOnReject: e.target.checked }))
+                  }
+                  className="mt-0.5 accent-teal-700"
+                />
+                <div>
+                  <p className="text-xs font-semibold text-slate-900">
+                    Failover automatique sur rupture signalée
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Lorsqu’un fournisseur refuse une sous-commande, bascule automatiquement vers le meilleur candidat éligible (la confirmation de disponibilité reste obligatoire).
+                  </p>
+                </div>
+              </label>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-md border border-slate-200 bg-slate-50/50 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={rules.preferSameCommune}
+                  onChange={(e) =>
+                    setRules((prev) => ({ ...prev, preferSameCommune: e.target.checked }))
+                  }
+                  className="mt-0.5 accent-teal-700"
+                />
+                <div>
+                  <p className="text-xs font-semibold text-slate-900">
+                    Bonus de proximité (même commune +5 pts)
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Réduit les délais et le coût course en favorisant les commerçants situés dans la commune du client.
+                  </p>
+                </div>
+              </label>
+            </div>
+
+            {/* Liste d'exclusion temporaire */}
+            <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Exclusions temporaires du moteur auto
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Cochez un fournisseur pour le retirer temporairement des recommandations automatiques (ex: congés, inventaire).
+                  </p>
+                </div>
+                <span className="font-mono text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0">
+                  {rules.excludedSupplierIds.length} exclu(s)
+                </span>
+              </div>
+              <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-md">
+                {data.suppliers.map((sup) => {
+                  const excluded = rules.excludedSupplierIds.includes(sup.id);
+                  return (
+                    <label
+                      key={sup.id}
+                      className={`flex items-center justify-between gap-3 px-3 py-2 text-xs cursor-pointer hover:bg-slate-50 ${
+                        excluded ? 'bg-amber-50/50' : ''
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={excluded}
+                          onChange={() => toggleExcludedSupplier(sup.id)}
+                          className="accent-amber-600"
+                        />
+                        <span className="font-medium text-slate-900 truncate">{sup.businessName}</span>
+                        <span className="text-slate-400 shrink-0">{sup.commune}</span>
+                      </div>
+                      <span
+                        className={`font-mono text-[11px] font-semibold shrink-0 ${
+                          sup.reliability.rate >= 85
+                            ? 'text-emerald-700'
+                            : sup.reliability.rate >= 65
+                              ? 'text-amber-700'
+                              : 'text-red-700'
+                        }`}
+                      >
+                        {sup.reliability.rate}%
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Onglet Utilisateurs & rôles */}
       {activeTab === 'USERS' && (
         <UsersRbacPanel
@@ -567,7 +842,7 @@ export function SettingsView({
       )}
 
       {/* Onglet Journal d'audit */}
-      {activeTab === 'AUDIT' && <AuditLogPanel auditLogs={data.auditLogs} />}
+      {activeTab === 'AUDIT' && <AuditLogPanel auditLogs={data.auditLogs} data={data} />}
     </div>
   );
 }

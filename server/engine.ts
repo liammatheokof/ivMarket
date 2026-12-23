@@ -213,9 +213,16 @@ export function rankSupplierCandidates(
     const unitMarginXof = product.publicPriceXof - offer.purchasePriceXof;
     const marginPct = product.publicPriceXof > 0 ? Math.round((unitMarginXof / product.publicPriceXof) * 100) : 0;
 
+    const rules = state.settings.attributionRules;
+    const w = rules?.weights ?? { stock: 35, reliability: 25, priority: 15, delay: 10, zone: 5, margin: 10 };
+    const minRel = rules?.minReliabilityPct ?? 0;
+    const excludedIds = rules?.excludedSupplierIds ?? [];
+
     let disqualifiedReason: string | null = null;
     if (supplier.status !== 'ACTIVE') {
       disqualifiedReason = `Fournisseur non actif (${supplier.status})`;
+    } else if (excludedIds.includes(supplier.id)) {
+      disqualifiedReason = 'Exclu temporairement par les règles d’attribution';
     } else if (!offer.isActive) {
       disqualifiedReason = 'Offre désactivée';
     } else if (subOrder.rejectedSupplierIds.includes(supplier.id)) {
@@ -226,52 +233,68 @@ export function rankSupplierCandidates(
       disqualifiedReason = 'Offre mise en pause';
     } else if (avail < subOrder.quantity) {
       disqualifiedReason = `Quantité insuffisante (${avail} dispo pour ${subOrder.quantity} demandé)`;
+    } else if (minRel > 0 && reliability.total > 0 && reliability.rate < minRel) {
+      disqualifiedReason = `Fiabilité insuffisante (${reliability.rate}% < seuil ${minRel}%)`;
     }
+
+    const totalWeight = w.stock + w.reliability + w.priority + w.delay + w.zone + w.margin;
+    const norm = totalWeight > 0 ? 100 / totalWeight : 1;
 
     const reasons: string[] = [];
-    let score = 0;
+    let rawScore = 0;
 
-    // 1. Disponibilité vérifiée et fraîcheur (max 35 pts)
+    // 1. Disponibilité vérifiée et fraîcheur
     if (!stale && offer.verifiedQty >= subOrder.quantity && offer.stockStatus === 'AVAILABLE') {
-      score += 35;
-      reasons.push('Stock vérifié & frais (+35)');
+      const pts = Math.round(w.stock * norm);
+      rawScore += w.stock * norm;
+      reasons.push(`Stock vérifié & frais (+${pts})`);
     } else if (!stale && offer.stockStatus === 'LOW_STOCK') {
-      score += 22;
-      reasons.push('Stock faible mais vérifié (+22)');
+      const ratio = 22 / 35;
+      const pts = Math.round(w.stock * ratio * norm);
+      rawScore += w.stock * ratio * norm;
+      reasons.push(`Stock faible mais vérifié (+${pts})`);
     } else if (offer.stockStatus === 'TO_CONFIRM' || stale) {
-      score += 10;
-      reasons.push('Stock à reconfirmer (+10)');
+      const ratio = 10 / 35;
+      const pts = Math.round(w.stock * ratio * norm);
+      rawScore += w.stock * ratio * norm;
+      reasons.push(`Stock à reconfirmer (+${pts})`);
     }
 
-    // 2. Fiabilité historique (max 25 pts)
-    const reliabilityPts = Math.round((reliability.rate / 100) * 25);
-    score += reliabilityPts;
+    // 2. Fiabilité historique
+    const reliabilityPts = Math.round((reliability.rate / 100) * w.reliability * norm);
+    rawScore += (reliability.rate / 100) * w.reliability * norm;
     reasons.push(`Fiabilité ${reliability.rate}% (+${reliabilityPts})`);
 
-    // 3. Priorité commerciale (max 15 pts)
-    const prioPts = offer.priority === 1 ? 15 : offer.priority === 2 ? 9 : 4;
-    score += prioPts;
+    // 3. Priorité commerciale
+    const prioRatio = offer.priority === 1 ? 1 : offer.priority === 2 ? 9 / 15 : 4 / 15;
+    const prioPts = Math.round(w.priority * prioRatio * norm);
+    rawScore += w.priority * prioRatio * norm;
     reasons.push(`Priorité P${offer.priority} (+${prioPts})`);
 
-    // 4. Délai de préparation (max 10 pts)
-    const delayPts = offer.preparationDelayHours <= 2 ? 10 : offer.preparationDelayHours <= 4 ? 7 : 3;
-    score += delayPts;
+    // 4. Délai de préparation
+    const delayRatio = offer.preparationDelayHours <= 2 ? 1 : offer.preparationDelayHours <= 4 ? 7 / 10 : 3 / 10;
+    const delayPts = Math.round(w.delay * delayRatio * norm);
+    rawScore += w.delay * delayRatio * norm;
     reasons.push(`Préparation ${offer.preparationDelayHours}h (+${delayPts})`);
 
-    // 5. Couverture géographique (max 5 pts)
+    // 5. Couverture géographique (+ bonus proximité si activé)
     if (coversZone) {
-      score += 5;
-      reasons.push(`Couvre ${commune} (+5)`);
+      const pts = Math.round(w.zone * norm);
+      rawScore += w.zone * norm;
+      reasons.push(`Couvre ${commune} (+${pts})`);
+    }
+    if (rules?.preferSameCommune && normalizeText(supplier.commune) === normalizeText(commune)) {
+      rawScore += 5;
+      reasons.push(`Même commune ${commune} (+5)`);
     }
 
-    // 6. Marge unitaire raisonnable (max 10 pts — plafonné pour éviter le biais prix bas seul)
-    const marginPts = Math.min(10, Math.max(0, Math.round(marginPct / 5)));
-    score += marginPts;
+    // 6. Marge unitaire raisonnable (plafonnée pour éviter le biais prix bas seul)
+    const marginRatio = Math.min(1, Math.max(0, marginPct / 50));
+    const marginPts = Math.round(w.margin * marginRatio * norm);
+    rawScore += w.margin * marginRatio * norm;
     reasons.push(`Marge ${marginPct}% (+${marginPts})`);
 
-    if (disqualifiedReason) {
-      score = 0;
-    }
+    let score = disqualifiedReason ? 0 : Math.min(100, Math.round(rawScore));
 
     candidates.push({
       offerId: offer.id,

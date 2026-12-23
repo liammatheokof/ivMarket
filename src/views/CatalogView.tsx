@@ -330,8 +330,25 @@ export function CatalogView({
     setSelectedOfferIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
+  const stockCounts = useMemo(() => {
+    const out = data.offers.filter((o) => o.stockStatus === 'OUT_OF_STOCK').length;
+    const low = data.offers.filter((o) => o.stockStatus === 'LOW_STOCK').length;
+    const stale = data.offers.filter((o) => o.isStale || o.stockStatus === 'TO_CONFIRM').length;
+    return { all: data.offers.length, out, low, stale };
+  }, [data.offers]);
+
+  const filteredOffers = useMemo(() => {
+    return data.offers.filter((o) => {
+      if (stockFilter === 'ALL') return true;
+      if (stockFilter === 'OUT_OF_STOCK') return o.stockStatus === 'OUT_OF_STOCK';
+      if (stockFilter === 'LOW_STOCK') return o.stockStatus === 'LOW_STOCK';
+      if (stockFilter === 'STALE') return o.isStale || o.stockStatus === 'TO_CONFIRM';
+      return true;
+    });
+  }, [data.offers, stockFilter]);
+
   const toggleAllOffers = () => {
-    const allIds = data.offers.map((o) => o.id);
+    const allIds = filteredOffers.map((o) => o.id);
     const allSelected = allIds.length > 0 && allIds.every((id) => selectedOfferIds.includes(id));
     setSelectedOfferIds(allSelected ? [] : allIds);
   };
@@ -705,24 +722,37 @@ export function CatalogView({
             </div>
             <div className="px-5 py-2.5 border-b border-slate-200 flex flex-wrap gap-1.5">
               {[
-                { id: 'ALL', label: 'Tous' },
-                { id: 'OUT_OF_STOCK', label: 'Ruptures' },
-                { id: 'LOW_STOCK', label: 'Stock faible' },
-                { id: 'STALE', label: 'Expirés / à confirmer' },
-              ].map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setStockFilter(f.id as typeof stockFilter)}
-                  className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
-                    stockFilter === f.id
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
+                { id: 'ALL', label: 'Tous', count: stockCounts.all, tone: 'neutral' },
+                { id: 'OUT_OF_STOCK', label: 'Ruptures', count: stockCounts.out, tone: 'red' },
+                { id: 'LOW_STOCK', label: 'Stock faible', count: stockCounts.low, tone: 'amber' },
+                { id: 'STALE', label: 'Expirés / à confirmer', count: stockCounts.stale, tone: 'amber' },
+              ].map((f) => {
+                const active = stockFilter === f.id;
+                const badgeCls = active
+                  ? 'bg-white/20 text-white'
+                  : f.count > 0 && f.tone === 'red'
+                    ? 'bg-red-100 text-red-700'
+                    : f.count > 0 && f.tone === 'amber'
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-slate-100 text-slate-500';
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setStockFilter(f.id as typeof stockFilter)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                      active
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    {f.label}
+                    <span className={`px-1.5 py-0.5 rounded-full font-mono text-[10px] font-semibold ${badgeCls}`}>
+                      {f.count}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -731,7 +761,7 @@ export function CatalogView({
                     <th className="w-10 px-4 py-2.5 text-center">
                       <input
                         type="checkbox"
-                        checked={data.offers.length > 0 && data.offers.every((o) => selectedOfferIds.includes(o.id))}
+                        checked={filteredOffers.length > 0 && filteredOffers.every((o) => selectedOfferIds.includes(o.id))}
                         onChange={toggleAllOffers}
                         aria-label="Tout sélectionner"
                       />
@@ -747,15 +777,7 @@ export function CatalogView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {data.offers
-                  .filter((o) => {
-                    if (stockFilter === 'ALL') return true;
-                    if (stockFilter === 'OUT_OF_STOCK') return o.stockStatus === 'OUT_OF_STOCK';
-                    if (stockFilter === 'LOW_STOCK') return o.stockStatus === 'LOW_STOCK';
-                    if (stockFilter === 'STALE') return o.isStale || o.stockStatus === 'TO_CONFIRM';
-                    return true;
-                  })
-                  .map((offer) => {
+                  {filteredOffers.map((offer) => {
                     const prod = data.products.find((p) => p.id === offer.productId);
                     const sup = data.suppliers.find((s) => s.id === offer.supplierId);
                     const isChecked = selectedOfferIds.includes(offer.id);

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Plus,
   Search,
@@ -60,6 +60,10 @@ export function OrdersView({
   const [candidates, setCandidates] = useState<AttributionCandidate[]>([]);
   const [loadingCandidates, setLoadingCandidates] = useState(false);
   const [assignMode, setAssignMode] = useState<AttributionMode>(data.settings.defaultAttributionMode);
+  const [inlineCandidates, setInlineCandidates] = useState<Record<string, AttributionCandidate[]>>({});
+  const [inlineLoadingIds, setInlineLoadingIds] = useState<Record<string, boolean>>({});
+  const [quickAssigningKey, setQuickAssigningKey] = useState<string | null>(null);
+  const [batchConfirming, setBatchConfirming] = useState(false);
 
   // Modales SAV, échec livraison & preuve de livraison
   const [proofSub, setProofSub] = useState<SupplierSubOrder | null>(null);
@@ -141,8 +145,106 @@ export function OrdersView({
   }, [data.subOrders, data.orders]);
 
   const selectedOrder = data.orders.find((o) => o.id === selectedOrderId) || null;
-  const selectedSubs = selectedOrder ? data.subOrders.filter((s) => s.orderId === selectedOrder.id) : [];
+  const selectedSubs = useMemo(
+    () => (selectedOrder ? data.subOrders.filter((s) => s.orderId === selectedOrder.id) : []),
+    [selectedOrder, data.subOrders]
+  );
   const selectedPayment = selectedOrder ? data.payments.find((p) => p.orderId === selectedOrder.id) : null;
+
+  // Charge automatiquement les fournisseurs de substitution pour les sous-commandes
+  // en attente d'attribution ou en rupture (failover rapide sans ouvrir la modale).
+  const failoverTargetKey = selectedSubs
+    .filter((s) => s.status === 'PENDING' || s.status === 'SUPPLIER_REJECTED')
+    .map((s) => `${s.id}:${s.status}:${s.assignedSupplierId || ''}`)
+    .join('|');
+
+  useEffect(() => {
+    if (!selectedOrder) return;
+    const targets = selectedSubs.filter((s) => s.status === 'PENDING' || s.status === 'SUPPLIER_REJECTED');
+    if (targets.length === 0) return;
+    let active = true;
+    const loadingFlags: Record<string, boolean> = {};
+    for (const t of targets) loadingFlags[t.id] = true;
+    setInlineLoadingIds((prev) => ({ ...prev, ...loadingFlags }));
+    Promise.all(
+      targets.map((t) =>
+        api
+          .getCandidates(t.id)
+          .then((res) => ({ id: t.id, candidates: res.candidates }))
+          .catch(() => ({ id: t.id, candidates: [] as AttributionCandidate[] }))
+      )
+    ).then((results) => {
+      if (!active) return;
+      setInlineCandidates((prev) => {
+        const next = { ...prev };
+        for (const r of results) next[r.id] = r.candidates;
+        return next;
+      });
+      setInlineLoadingIds((prev) => {
+        const next = { ...prev };
+        for (const r of results) next[r.id] = false;
+        return next;
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [selectedOrder?.id, failoverTargetKey]);
+
+  const handleQuickFailover = async (sub: SupplierSubOrder, cand: AttributionCandidate) => {
+    const key = `${sub.id}:${cand.offerId}`;
+    setQuickAssigningKey(key);
+    try {
+      const mode: AttributionMode = sub.status === 'SUPPLIER_REJECTED' ? 'AUTO_SCORE' : assignMode;
+      const reason =
+        sub.status === 'SUPPLIER_REJECTED'
+          ? `Failover rapide vers ${cand.supplierName} (score ${cand.score}/100, fiabilité ${cand.reliabilityRate}%).`
+          : `Attribution rapide à ${cand.supplierName} (score ${cand.score}/100).`;
+      await api.assignSubOrder(sub.id, { offerId: cand.offerId, mode, reason });
+      notify('success', `${sub.reference} basculée vers ${cand.supplierName} — confirmation requise.`);
+      onRefresh();
+    } catch (err) {
+      notify('error', (err as Error).message);
+    } finally {
+      setQuickAssigningKey(null);
+    }
+  };
+
+  const handleBatchConfirmAwaiting = async () => {
+    const awaiting = selectedSubs.filter((s) => s.status === 'AWAITING_SUPPLIER_CONFIRMATION');
+    if (awaiting.length === 0) return;
+    setBatchConfirming(true);
+    let okCount = 0;
+    let errCount = 0;
+    for (const sub of awaiting) {
+      try {
+        await api.transitionSubOrder(sub.id, {
+          toStatus: 'SUPPLIER_CONFIRMED',
+          note: 'Confirmation groupée de disponibilité par le webmaster. Stock réservé.',
+        });
+        okCount += 1;
+      } catch {
+        errCount += 1;
+      }
+    }
+    setBatchConfirming(false);
+    if (okCount > 0) {
+      notify(
+        'success',
+        `${okCount} sous-commande(s) confirmée(s) et stock réservé${errCount > 0 ? ` (${errCount} échec(s))` : ''}.`
+      );
+      onRefresh();
+    } else {
+      notify('error', `Impossible de confirmer les sous-commandes (${errCount} échec(s)).`);
+    }
+  };
+
+  const reliabilityTone = (rate: number) =>
+    rate >= 85
+      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+      : rate >= 65
+        ? 'bg-amber-50 text-amber-800 border-amber-200'
+        : 'bg-red-50 text-red-800 border-red-200';
 
   const openAttribution = async (sub: SupplierSubOrder) => {
     setAssignSub(sub);
@@ -405,11 +507,30 @@ export function OrdersView({
 
             {/* Sous-commandes fournisseurs */}
             <div className="space-y-4">
-              <div className="flex items-center gap-2">
-                <GitBranch className="w-4 h-4 text-slate-500" />
-                <h3 className="text-sm font-semibold text-slate-900">
-                  Sous-commandes fournisseurs ({selectedSubs.length})
-                </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <GitBranch className="w-4 h-4 text-slate-500" />
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    Sous-commandes fournisseurs ({selectedSubs.length})
+                  </h3>
+                </div>
+                {(() => {
+                  const awaitingCount = selectedSubs.filter(
+                    (s) => s.status === 'AWAITING_SUPPLIER_CONFIRMATION'
+                  ).length;
+                  if (awaitingCount < 2) return null;
+                  return (
+                    <button
+                      type="button"
+                      disabled={batchConfirming}
+                      onClick={handleBatchConfirmAwaiting}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-teal-700 text-white text-xs font-medium hover:bg-teal-800 disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      {batchConfirming ? 'Validation…' : `Tout confirmer (${awaitingCount})`}
+                    </button>
+                  );
+                })()}
               </div>
 
               {selectedSubs.map((sub) => {
@@ -472,6 +593,92 @@ export function OrdersView({
                         </button>
                       )}
                     </div>
+
+                    {/* Panneau de failover rapide : top 3 fournisseurs de substitution */}
+                    {(sub.status === 'PENDING' || sub.status === 'SUPPLIER_REJECTED') && (() => {
+                      const isLoadingInline = inlineLoadingIds[sub.id];
+                      const allCands = inlineCandidates[sub.id] || [];
+                      const eligible = allCands.filter((c) => !c.disqualifiedReason).slice(0, 3);
+                      const isFailover = sub.status === 'SUPPLIER_REJECTED';
+                      return (
+                        <div
+                          className={`p-3 rounded-md border text-xs space-y-2 ${
+                            isFailover ? 'bg-red-50/50 border-red-200' : 'bg-amber-50/40 border-amber-200'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <p className={`font-semibold ${isFailover ? 'text-red-800' : 'text-amber-800'}`}>
+                              {isFailover
+                                ? 'Failover recommandé — fournisseurs de substitution éligibles'
+                                : 'Attribution rapide — meilleures offres disponibles'}
+                            </p>
+                            {allCands.length > 3 && (
+                              <button
+                                type="button"
+                                onClick={() => openAttribution(sub)}
+                                className="text-[11px] font-medium text-teal-700 hover:underline whitespace-nowrap"
+                              >
+                                Voir les {allCands.length} offres
+                              </button>
+                            )}
+                          </div>
+                          {isLoadingInline ? (
+                            <p className="text-slate-500">Recherche des fournisseurs de substitution…</p>
+                          ) : eligible.length === 0 ? (
+                            <p className="text-slate-600">
+                              Aucun autre fournisseur éligible automatiquement. Ouvrez la fiche catalogue pour ajouter une offre de secours.
+                            </p>
+                          ) : (
+                            <div className="space-y-1.5">
+                              {eligible.map((cand) => {
+                                const busy = quickAssigningKey === `${sub.id}:${cand.offerId}`;
+                                return (
+                                  <div
+                                    key={cand.offerId}
+                                    className="bg-white border border-slate-200 rounded-md px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                                  >
+                                    <div className="space-y-0.5 min-w-0">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="font-semibold text-slate-900 truncate">
+                                          {cand.supplierName}
+                                        </span>
+                                        <span className="text-[11px] text-slate-500">
+                                          P{cand.priority} · {cand.commune}
+                                        </span>
+                                        <span
+                                          className={`inline-flex px-1.5 py-0.5 rounded border text-[10px] font-mono font-semibold ${reliabilityTone(cand.reliabilityRate)}`}
+                                        >
+                                          Fiabilité {cand.reliabilityRate}%
+                                        </span>
+                                      </div>
+                                      <p className="font-mono font-tabular text-[11px] text-slate-600">
+                                        Dispo {cand.availableToSell} · PA {formatXOF(cand.purchasePriceXof)} · Marge{' '}
+                                        <span className="text-teal-700 font-medium">
+                                          {formatXOF(cand.unitMarginXof)} ({cand.marginPct}%)
+                                        </span>{' '}
+                                        · Prép. {cand.preparationDelayHours}h · Score {cand.score}/100
+                                      </p>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => handleQuickFailover(sub, cand)}
+                                      className={`px-2.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 text-white disabled:opacity-50 ${
+                                        isFailover
+                                          ? 'bg-red-700 hover:bg-red-800'
+                                          : 'bg-teal-700 hover:bg-teal-800'
+                                      }`}
+                                    >
+                                      {busy ? 'Bascule…' : isFailover ? 'Basculer ici' : 'Attribuer'}
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {/* Actions du workflow machine à états */}
                     <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -822,11 +1029,16 @@ export function OrdersView({
                         <span className="text-sm font-semibold text-slate-900">{cand.supplierName}</span>
                         <span className="text-slate-500">· {cand.commune} · P{cand.priority}</span>
                         <StockStatusText status={cand.stockStatus} isStale={cand.isStale} />
+                        <span
+                          className={`inline-flex px-1.5 py-0.5 rounded border text-[10px] font-mono font-semibold ${reliabilityTone(cand.reliabilityRate)}`}
+                        >
+                          Fiabilité {cand.reliabilityRate}%
+                        </span>
                       </div>
                       <p className="font-mono font-tabular text-slate-700">
                         PA : <strong>{formatXOF(cand.purchasePriceXof)}</strong> · Marge :{' '}
                         <span className="text-teal-700">{formatXOF(cand.unitMarginXof)} ({cand.marginPct}%)</span> ·{' '}
-                        Dispo : {cand.availableToSell} · Fiabilité : {cand.reliabilityRate}% · Prép. : {cand.preparationDelayHours}h
+                        Dispo : {cand.availableToSell} · Prép. : {cand.preparationDelayHours}h
                       </p>
                       {cand.disqualifiedReason ? (
                         <p className="text-red-700 font-medium">Exclu : {cand.disqualifiedReason}</p>

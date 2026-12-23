@@ -40,6 +40,7 @@ export function SuppliersView({
 }) {
   const [filter, setFilter] = useState<'ALL' | 'ACTIVE' | 'MANUAL' | 'WHATSAPP_ASSISTED' | 'PENDING_VALIDATION' | 'SUSPENDED'>('ALL');
   const [search, setSearch] = useState(initialSearch);
+  const [sortBy, setSortBy] = useState<'reliability_desc' | 'reliability_asc' | 'due_desc' | 'name_asc'>('reliability_desc');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [waSupplier, setWaSupplier] = useState<EnrichedSupplier | null>(null);
@@ -66,7 +67,7 @@ export function SuppliersView({
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return data.suppliers.filter((s) => {
+    const list = data.suppliers.filter((s) => {
       if (filter === 'ACTIVE' && s.status !== 'ACTIVE') return false;
       if (filter === 'PENDING_VALIDATION' && s.status !== 'PENDING_VALIDATION' && s.status !== 'PROSPECT') return false;
       if (filter === 'SUSPENDED' && s.status !== 'SUSPENDED' && s.status !== 'INACTIVE') return false;
@@ -81,7 +82,13 @@ export function SuppliersView({
         s.code.toLowerCase().includes(q)
       );
     });
-  }, [data.suppliers, filter, search]);
+    return [...list].sort((a, b) => {
+      if (sortBy === 'reliability_desc') return b.reliability.rate - a.reliability.rate;
+      if (sortBy === 'reliability_asc') return a.reliability.rate - b.reliability.rate;
+      if (sortBy === 'due_desc') return b.dueBalanceXof - a.dueBalanceXof;
+      return a.businessName.localeCompare(b.businessName, 'fr');
+    });
+  }, [data.suppliers, filter, search, sortBy]);
 
   const selected = useMemo(
     () => data.suppliers.find((s) => s.id === selectedId) || null,
@@ -192,15 +199,28 @@ export function SuppliersView({
           ))}
         </div>
 
-        <div className="relative w-full lg:w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Nom, responsable, commune, +225..."
-            className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900"
-          />
+        <div className="flex items-center gap-2 w-full lg:w-auto">
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+            aria-label="Trier les fournisseurs"
+            className="px-2.5 py-2 text-xs font-medium bg-white border border-slate-200 rounded-lg text-slate-700 shrink-0"
+          >
+            <option value="reliability_desc">Fiabilité ↓</option>
+            <option value="reliability_asc">Fiabilité ↑</option>
+            <option value="due_desc">Solde dû ↓</option>
+            <option value="name_asc">Nom A–Z</option>
+          </select>
+          <div className="relative w-full lg:w-72">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Nom, responsable, commune, +225..."
+              className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900"
+            />
+          </div>
         </div>
       </div>
 
@@ -250,8 +270,30 @@ export function SuppliersView({
                     <td className="px-4 py-3.5 text-right font-mono font-tabular text-slate-700">
                       {sup.offerCount}
                     </td>
-                    <td className="px-4 py-3.5 text-right font-mono font-tabular text-slate-900">
-                      {sup.reliability.rate}%
+                    <td className="px-4 py-3.5 text-right">
+                      {(() => {
+                        const rate = sup.reliability.rate;
+                        const textCls =
+                          rate >= 85 ? 'text-emerald-700' : rate >= 65 ? 'text-amber-700' : 'text-red-700';
+                        const barCls =
+                          rate >= 85 ? 'bg-emerald-500' : rate >= 65 ? 'bg-amber-500' : 'bg-red-500';
+                        return (
+                          <div className="inline-flex flex-col items-end gap-1 min-w-[78px]">
+                            <span className={`font-mono font-tabular font-semibold text-xs ${textCls}`}>
+                              {rate}%
+                            </span>
+                            <div className="w-16 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${barCls}`}
+                                style={{ width: `${Math.max(0, Math.min(100, rate))}%` }}
+                              />
+                            </div>
+                            <span className="text-[10px] font-mono text-slate-400">
+                              {sup.reliability.delivered}/{sup.reliability.total} livr.
+                            </span>
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td className="px-4 py-3.5 text-right font-mono font-tabular font-medium text-slate-900">
                       {formatXOF(sup.dueBalanceXof)}

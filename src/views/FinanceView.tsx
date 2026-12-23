@@ -212,6 +212,100 @@ export function FinanceView({
     }
   };
 
+  const handleExportMonthlyCsv = () => {
+    const months = new Map<
+      string,
+      {
+        month: string;
+        orders: number;
+        gmvXof: number;
+        collectedXof: number;
+        supplierCostXof: number;
+        deliveryChargedXof: number;
+        deliveryBorneXof: number;
+        refundsXof: number;
+        expensesXof: number;
+      }
+    >();
+    const ensure = (ym: string) => {
+      let cur = months.get(ym);
+      if (!cur) {
+        cur = {
+          month: ym,
+          orders: 0,
+          gmvXof: 0,
+          collectedXof: 0,
+          supplierCostXof: 0,
+          deliveryChargedXof: 0,
+          deliveryBorneXof: 0,
+          refundsXof: 0,
+          expensesXof: 0,
+        };
+        months.set(ym, cur);
+      }
+      return cur;
+    };
+    for (const o of data.orders) {
+      if (o.overallStatus === 'CANCELLED') continue;
+      const m = ensure((o.createdAt || '').slice(0, 7) || 'inconnu');
+      m.orders += 1;
+      m.gmvXof += o.totalCustomerXof || 0;
+      m.deliveryChargedXof += o.deliveryFeeChargedXof || 0;
+      m.deliveryBorneXof += o.logisticsCostBorneXof || 0;
+      m.refundsXof += o.refundedXof || 0;
+      const pay = data.payments.find((p) => p.orderId === o.id);
+      if (pay) m.collectedXof += pay.collectedAmountXof || 0;
+    }
+    for (const s of data.subOrders) {
+      if (s.status === 'CANCELLED' || s.status === 'SUPPLIER_REJECTED') continue;
+      const m = ensure((s.createdAt || '').slice(0, 7) || 'inconnu');
+      m.supplierCostXof += s.supplierTotalCostXof || 0;
+    }
+    for (const exp of data.expenses) {
+      const m = ensure((exp.createdAt || '').slice(0, 7) || 'inconnu');
+      m.expensesXof += exp.amountXof || 0;
+    }
+    const sorted = Array.from(months.values()).sort((a, b) => a.month.localeCompare(b.month));
+    const header = [
+      'Mois',
+      'Commandes',
+      'GMV commandé (FCFA)',
+      'Encaissé réel (FCFA)',
+      'Coût fournisseur (FCFA)',
+      'Livraison facturée (FCFA)',
+      'Coût livreur (FCFA)',
+      'Remboursements (FCFA)',
+      'Dépenses (FCFA)',
+      'Résultat net est. (FCFA)',
+    ].join(';');
+    const lines = sorted.map((r) => {
+      const net = r.collectedXof - r.supplierCostXof - r.deliveryBorneXof - r.refundsXof - r.expensesXof;
+      return [
+        r.month,
+        r.orders,
+        r.gmvXof,
+        r.collectedXof,
+        r.supplierCostXof,
+        r.deliveryChargedXof,
+        r.deliveryBorneXof,
+        r.refundsXof,
+        r.expensesXof,
+        net,
+      ].join(';');
+    });
+    const csv = `\uFEFF${header}\r\n${lines.join('\r\n')}`;
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `babisource-rapport-mensuel-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    notify('success', 'Rapport mensuel CSV téléchargé.');
+  };
+
   return (
     <div className="space-y-5 animate-panel-in">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -269,6 +363,14 @@ export function FinanceView({
           >
             <Plus className="w-3.5 h-3.5" />
             Dépense
+          </button>
+          <button
+            type="button"
+            onClick={handleExportMonthlyCsv}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-800 hover:bg-slate-50 whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Rapport mensuel
           </button>
           <button
             type="button"

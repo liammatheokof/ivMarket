@@ -8,7 +8,7 @@ import {
   Tooltip,
   CartesianGrid,
 } from 'recharts';
-import { ArrowRight, RefreshCw, Eye } from 'lucide-react';
+import { Download, RefreshCw, Eye } from 'lucide-react';
 import { motion } from 'motion/react';
 import { formatDateTime, formatXOF, type DashboardMetrics } from '../../shared/types.ts';
 import { api, type BootstrapPayload } from '../lib/api.ts';
@@ -55,12 +55,73 @@ export function DashboardView({
     }
   };
 
+  const handleExportCsv = () => {
+    const escapeCell = (v: string | number) => {
+      const s = String(v ?? '');
+      return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const rows: Array<Array<string | number>> = [
+      ['BabiSource — Rapport opérationnel & financier', ''],
+      ['Période', period === 'custom' ? `${customStart} -> ${customEnd}` : period],
+      ['Date export', new Date().toISOString()],
+      [''],
+      ['Indicateur KPI', 'Valeur'],
+      ['Commandes actives', metrics.totalOrders],
+      ['CA commandé (GMV FCFA)', metrics.orderedGmvXof],
+      ['Trésorerie encaissée (FCFA)', metrics.cashCollectedXof],
+      ['COD en attente (FCFA)', metrics.pendingCodXof],
+      ['Marge commerciale brute (FCFA)', metrics.grossCommercialMarginXof],
+      ['Coût fournisseur engagé (FCFA)', metrics.supplierCostCommittedXof],
+      ['Solde dû fournisseurs (FCFA)', metrics.supplierDuePayableXof],
+      ['Déjà réglé fournisseurs (FCFA)', metrics.supplierPaidXof],
+      ['Frais logistiques supportés (FCFA)', metrics.logisticsBorneXof],
+      ['Frais logistiques facturés (FCFA)', metrics.logisticsChargedXof],
+      ['Commissions paiement (FCFA)', metrics.paymentFeesXof],
+      ['Dépenses (FCFA)', metrics.expensesXof],
+      ['Résultat opérationnel estimé (FCFA)', metrics.netOperatingResultXof],
+      ['Panier moyen (FCFA)', metrics.averageBasketXof],
+      ['Taux annulation (%)', Math.round(metrics.cancellationRate * 1000) / 10],
+      ['Taux livraison (%)', Math.round(metrics.deliveryRate * 1000) / 10],
+      ['Taux remboursement (%)', Math.round(metrics.refundRate * 1000) / 10],
+      ['Clients actifs', metrics.activeCustomersCount],
+      ['Retours & litiges', metrics.afterSalesCount],
+      ['Offres en rupture', metrics.outOfStockOffersCount],
+      ['Offres en stock faible', metrics.lowStockOffersCount],
+      ['Offres obsolètes / à confirmer', metrics.staleOffersCount],
+      [''],
+      ['Commandes par statut', 'Volume'],
+      ...Object.entries(metrics.ordersByStatus).map(([k, v]) => [k, v]),
+      [''],
+      ['Catégorie', 'Unités', 'Ventes (FCFA)', 'Marge brute (FCFA)'],
+      ...metrics.revenueByCategory.map((c) => [c.name, c.count, c.salesXof, c.marginXof]),
+    ];
+    if (metrics.topProducts.length > 0) {
+      rows.push(['']);
+      rows.push(['Top Produits', 'Unités vendues', 'Revenu (FCFA)']);
+      for (const p of metrics.topProducts) {
+        rows.push([p.name, p.qtySold, p.revenueXof]);
+      }
+    }
+    const csv = '\uFEFF' + rows.map((r) => r.map(escapeCell).join(';')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `babisource-rapport-${period}-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    notify('success', 'Rapport CSV exporté (compatible Excel).');
+  };
+
   const priorityActions = [
     {
       label: 'Commandes à attribuer',
       count: metrics.subOrdersAwaitingAttribution,
       tone: metrics.subOrdersAwaitingAttribution > 0 ? 'text-amber-700' : 'text-slate-500',
       accent: metrics.subOrdersAwaitingAttribution > 0 ? 'border-amber-200 bg-amber-50/60' : 'border-slate-200 bg-white',
+      badge: metrics.subOrdersAwaitingAttribution > 0 ? { text: 'ATTENTION', cls: 'bg-amber-100 text-amber-800' } : { text: 'OK', cls: 'bg-slate-100 text-slate-500' },
       urgent: false,
       action: () => onNavigate('orders', 'PENDING'),
     },
@@ -69,6 +130,7 @@ export function DashboardView({
       count: metrics.subOrdersAwaitingSupplier,
       tone: metrics.subOrdersAwaitingSupplier > 0 ? 'text-amber-700' : 'text-slate-500',
       accent: metrics.subOrdersAwaitingSupplier > 0 ? 'border-amber-200 bg-amber-50/60' : 'border-slate-200 bg-white',
+      badge: metrics.subOrdersAwaitingSupplier > 0 ? { text: 'EN ATTENTE', cls: 'bg-amber-100 text-amber-800' } : { text: 'OK', cls: 'bg-slate-100 text-slate-500' },
       urgent: false,
       action: () => onNavigate('orders', 'AWAITING_SUPPLIER_CONFIRMATION'),
     },
@@ -77,6 +139,7 @@ export function DashboardView({
       count: metrics.subOrdersRejectedNeedingFailover,
       tone: metrics.subOrdersRejectedNeedingFailover > 0 ? 'text-red-700' : 'text-slate-500',
       accent: metrics.subOrdersRejectedNeedingFailover > 0 ? 'border-red-200 bg-red-50/60' : 'border-slate-200 bg-white',
+      badge: metrics.subOrdersRejectedNeedingFailover > 0 ? { text: 'URGENT', cls: 'bg-red-100 text-red-800' } : { text: 'OK', cls: 'bg-slate-100 text-slate-500' },
       urgent: true,
       action: () => onNavigate('orders', 'SUPPLIER_REJECTED'),
     },
@@ -85,6 +148,7 @@ export function DashboardView({
       count: metrics.staleOffersCount,
       tone: metrics.staleOffersCount > 0 ? 'text-amber-700' : 'text-slate-500',
       accent: metrics.staleOffersCount > 0 ? 'border-amber-200 bg-amber-50/60' : 'border-slate-200 bg-white',
+      badge: metrics.staleOffersCount > 0 ? { text: 'À VÉRIFIER', cls: 'bg-amber-100 text-amber-800' } : { text: 'OK', cls: 'bg-slate-100 text-slate-500' },
       urgent: false,
       action: () => onNavigate('catalog', 'STOCKS'),
     },
@@ -158,6 +222,15 @@ export function DashboardView({
           )}
           <button
             type="button"
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-50 shrink-0 whitespace-nowrap"
+            title="Exporter le rapport de la période en CSV"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export CSV
+          </button>
+          <button
+            type="button"
             onClick={onRefresh}
             className="p-2 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 shrink-0"
             title="Actualiser"
@@ -204,9 +277,14 @@ export function DashboardView({
           >
             <div className="flex items-start justify-between gap-2">
               <span className="text-xs text-slate-600 font-medium">{item.label}</span>
-              {item.urgent && item.count > 0 && (
-                <span className="inline-block w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-              )}
+              <span
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold tracking-wide shrink-0 ${item.badge.cls}`}
+              >
+                {item.urgent && item.count > 0 && (
+                  <span className="inline-block w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                )}
+                {item.badge.text}
+              </span>
             </div>
             <div className="mt-3 flex items-end justify-between">
               <motion.span

@@ -532,6 +532,38 @@ export interface StaffUserAccount {
   updatedAt: string;
 }
 
+export interface AttributionWeights {
+  stock: number;
+  reliability: number;
+  priority: number;
+  delay: number;
+  zone: number;
+  margin: number;
+}
+
+export interface AttributionRules {
+  weights: AttributionWeights;
+  minReliabilityPct: number;
+  autoFailoverOnReject: boolean;
+  preferSameCommune: boolean;
+  excludedSupplierIds: string[];
+}
+
+export const DEFAULT_ATTRIBUTION_RULES: AttributionRules = {
+  weights: {
+    stock: 35,
+    reliability: 25,
+    priority: 15,
+    delay: 10,
+    zone: 5,
+    margin: 10,
+  },
+  minReliabilityPct: 0,
+  autoFailoverOnReject: false,
+  preferSameCommune: false,
+  excludedSupplierIds: [],
+};
+
 export interface AppSettings {
   platformName: string;
   country: string;
@@ -546,6 +578,7 @@ export interface AppSettings {
   multiSupplierShippingRule: 'PER_SUBORDER' | 'GROUPED_FLAT';
   returnPolicyDays: number;
   activeDemoRole: RoleCode;
+  attributionRules?: AttributionRules;
 }
 
 export interface DatabaseState {
