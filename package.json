@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test tests/scenarios.test.ts"
+    "test": "tsx --test tests/scenarios.test.ts tests/spreadsheet.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",
@@ -18,23 +18,25 @@
     "@vitejs/plugin-react": "^6.1.1",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
+    "helmet": "^9.0.0",
     "lucide-react": "^0.546.0",
     "motion": "^15.0.3",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "react-is": "^19.2.6",
+    "read-excel-file": "^9.3.32",
     "recharts": "^3.11.3",
     "vite": "^8.3.0",
-    "xlsx": "^0.18.5",
+    "write-excel-file": "^4.1.23",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "typescript": "^7.0.2"
   }
 }

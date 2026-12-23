@@ -15,17 +15,54 @@ import { storefrontRouter } from './server/routes/storefront.ts';
 import { usersRouter } from './server/routes/users.ts';
 import { portalsRouter } from './server/routes/portals.ts';
 import { assertProductionSecrets } from './server/lib/env.ts';
+import helmet from 'helmet';
 
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '5mb' }));
 
-// En-têtes de sécurité HTTP (pas de CORS wildcard sur API authentifiée)
-app.use((_req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  next();
-});
+// En-têtes de sécurité HTTP (pas de CORS wildcard sur API authentifiée).
+// Production : helmet complet + CSP adaptée au SPA (polices Google Fonts,
+// images produits externes/Supabase Storage, API Supabase en connect-src).
+// Développement : CSP désactivée (le client HMR de Vite et les prévisualisations
+// exigent des scripts/websockets non compatibles avec une CSP stricte) —
+// seuls nosniff + Referrer-Policy sont posés, comme avant.
+if (process.env.NODE_ENV === 'production') {
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          baseUri: ["'self'"],
+          fontSrc: ["'self'", 'https:', 'data:'],
+          formAction: ["'self'"],
+          frameAncestors: ["'self'"],
+          imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+          mediaSrc: ["'self'", 'data:', 'blob:', 'https:'],
+          objectSrc: ["'none'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          connectSrc: ["'self'", 'https://*.supabase.co', 'wss://*.supabase.co'],
+          workerSrc: ["'self'", 'blob:'],
+          manifestSrc: ["'self'"],
+          // À activer derrière un terminateur HTTPS (les navigateurs
+          // l'ignorent sur les origines locales non sécurisées).
+          upgradeInsecureRequests: null,
+        },
+      },
+      // COEP bloquerait les images produits externes sans en-têtes CORP/CORS.
+      crossOriginEmbedderPolicy: false,
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+      frameguard: { action: 'sameorigin' },
+    })
+  );
+} else {
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+}
 
 // Routeurs modulaires par domaine métier
 app.use('/api/v1/storefront', storefrontRouter);

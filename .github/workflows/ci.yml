@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - "arena/**"
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Lint, tests et build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer les dépendances (lockfile strict)
+        run: npm ci
+
+      - name: Vérification TypeScript
+        run: npm run lint
+
+      - name: Tests métier et tableur
+        run: npm test
+
+      - name: Build production
+        run: npm run build
+
+      - name: Audit des dépendances (bloquant si vulnérabilité haute+)
+        run: npm audit --audit-level=high

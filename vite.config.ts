@@ -28,6 +28,34 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      rolldownOptions: {
+        output: {
+          // Vendors stables dans des chunks séparés : cache navigateur longue
+          // durée réutilisable entre déploiements, entrée applicative réduite.
+          // (Les vues restent en React.lazy dans src/App.tsx.)
+          codeSplitting: {
+            groups: [
+              {
+                name: 'vendor-react',
+                test: /node_modules\/(react|react-dom|scheduler)\//,
+                priority: 20,
+              },
+              {
+                name: 'vendor-motion',
+                test: /node_modules\/motion\//,
+                priority: 10,
+              },
+              {
+                name: 'vendor-supabase',
+                test: /node_modules\/@supabase\//,
+                priority: 10,
+              },
+            ],
+          },
+        },
+      },
+    },
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
     optimizeDeps: {

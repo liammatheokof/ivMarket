@@ -244,3 +244,42 @@ Depuis **ce** sandbox, l'accès sortant vers `*.supabase.co` est bloqué (allowl
 ### ⏳ Reste en P1 (non bloquant, inchangé)
 
 Remplacer `xlsx` (1 vulnérabilité haute restante à l'audit), code-splitting du bundle (1,85 Mo), CI GitHub Actions, `strict: true` TypeScript, helmet/CSP, régénération OpenAPI, nettoyage des copies `public/assets/aistudio/`.
+
+---
+
+## Addendum P1 — appliqué le 23/12/2026 (2e passe)
+
+### ✅ `xlsx` (SheetJS) remplacé — audit à zéro vulnérabilité
+
+Les deux usages (catalogue `ImportExportModal`, rapprochement `ReconciliationPanel`) migrent vers **`read-excel-file` / `write-excel-file`** (chargés paresseusement, builds *universal-single-thread* sans Web Worker), complétés par un parseur/sérialiseur CSV maison testé (`src/lib/spreadsheet.ts`, 8 tests). Roundtrip .xlsx vérifié en Node (écriture → relecture identique). `ExcelJS` a été écarté : il réintroduisait 2 vulnérabilités hautes via `unzipper`.
+**Résultat : `npm audit` = 0 vulnérabilité** (contre 1 haute avant). Contrepartie assumée : l'ancien format `.xls` n'est plus lu (message explicite dans l'UI) ; `.xlsx` et `.csv` restent supportés des deux côtés.
+
+### ✅ Code-splitting : entrée 1 855 Ko → 58 Ko
+
+Toutes les vues passent en `React.lazy` (boutique, 7 vues back-office, 2 portails, `AuthGate`, `ImportExportModal`), le client Supabase n'est plus chargé que sur l'espace admin, et les vendors stables sont isolés (`vendor-react`, `vendor-supabase`). Résultat mesuré au build :
+
+| Chunk | Avant (P0) | Après (P1) |
+|---|---|---|
+| Entrée `index` | 1 854 Ko (gzip 521 Ko), warning > 500 Ko | **58 Ko (gzip 17 Ko)**, warning disparu |
+| `vendor-react` | — (dans l'entrée) | 430 Ko (gzip 129 Ko), cache longue durée |
+| Boutique `MarketplaceView` | — | 234 Ko (gzip 43 Ko), à la demande |
+| Dashboard + recharts | — | 452 Ko (gzip 128 Ko), à la demande |
+| Excel (lecture/écriture) | dans l'entrée | ~55 + 62 Ko, chargés seulement lors d'un import/export .xlsx |
+
+Premier chargement boutique estimé : ~205 Ko gzip contre 521 Ko avant (**−61 %**).
+
+### ✅ CI GitHub Actions (`.github/workflows/ci.yml`)
+
+Sur push (`main`, `arena/**`) et pull requests : Node 22, `npm ci` (lockfile strict), `lint`, `test` (15 tests), `build`, puis `npm audit --audit-level=high` en porte bloquante.
+
+### ✅ helmet / CSP en production
+
+`helmet` est appliqué **en production uniquement** (en dev, CSP désactivée pour ne pas casser HMR/prévisualisations Vite ; `nosniff` + `Referrer-Policy` conservés). CSP sur mesure vérifiée par `curl` : `default-src 'self'`, polices Google Fonts, `img-src data: blob: https:` (images produits), `connect-src https://*.supabase.co wss://…`, `object-src 'none'`, `frame-ancestors 'self'` + HSTS + `X-Frame-Options: SAMEORIGIN`.
+
+### ✅ Nettoyage
+
+Les 2 copies publiques redondantes de `PROMPT_MASTER.md` sous `public/assets/aistudio/` (servies en l'état, 48 Ko ×2) sont supprimées du dépôt.
+
+### ⏳ Reste en P1 (différé volontairement)
+
+TypeScript en mode `strict` (changement invasif, à traiter en passe dédiée), régénération OpenAPI (36 chemins documentés vs 77 réels), découpage interne de la boutique (`CheckoutView` 1 146 l. dans le chunk Marketplace), optimisation des images sources `src/assets` (4,7 Mo).

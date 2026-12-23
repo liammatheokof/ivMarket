@@ -62,3 +62,4 @@ Vérifier que le fichier `.env` n'est jamais versionné et que `SUPABASE_SERVICE
 - [ ] Suite automatisée des 6 scénarios exécutée et verte : `npm test`.
 - [ ] Vérification statique et compilation vertes : `npm run lint && npm run build`.
 - [ ] HTTPS obligatoire sur le domaine public et sauvegardes Supabase actives.
+- [ ] En-têtes helmet/CSP présents en production (vérifier `curl -I https://<domaine>/` : `Content-Security-Policy`, `Strict-Transport-Security`, `X-Frame-Options`). En développement, la CSP est volontairement désactivée (HMR/prévisualisations Vite).
