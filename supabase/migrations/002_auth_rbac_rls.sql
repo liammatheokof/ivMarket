@@ -141,6 +141,35 @@ AS $$
   );
 $$;
 
+-- Rôle effectif de l'utilisateur connecté (priorité alignée sur server/middleware/auth.ts).
+-- Utilisée par les politiques des migrations 004 (SAV/finance) et 005 (portails) :
+-- sans cette définition, la création de ces politiques échoue (« function does not exist »).
+CREATE OR REPLACE FUNCTION public.current_staff_role()
+RETURNS TEXT
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT ur.role_code
+  FROM public.user_roles ur
+  WHERE ur.user_id = auth.uid()
+  ORDER BY CASE ur.role_code
+    WHEN 'SUPER_ADMIN' THEN 0
+    WHEN 'ADMIN' THEN 1
+    WHEN 'FINANCE_MANAGER' THEN 2
+    WHEN 'CATALOG_MANAGER' THEN 3
+    WHEN 'LOGISTICS_MANAGER' THEN 4
+    WHEN 'ORDER_OPERATOR' THEN 5
+    WHEN 'CUSTOMER_SUPPORT' THEN 6
+    WHEN 'SUPPLIER' THEN 7
+    WHEN 'COURIER' THEN 8
+    WHEN 'CUSTOMER' THEN 9
+    ELSE 10
+  END
+  LIMIT 1;
+$$;
+
 CREATE OR REPLACE FUNCTION public.user_supplier_id()
 RETURNS TEXT
 LANGUAGE SQL

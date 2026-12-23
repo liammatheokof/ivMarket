@@ -13,10 +13,13 @@
 ---
 
 ## 2. Ordre obligatoire des migrations SQL (Supabase > SQL Editor)
+
+> **État au 23/12/2026 :** migrations 001→005 **appliquées** sur le projet `eMarketIvoire` (`qrrphnqyiiuvebsostei`, eu-west-1) — 25 tables, RLS sur 25/25, 51 politiques, 0 politique permissive. Ne pas réappliquer sur ce projet ; sur un nouveau projet, exécuter les fichiers ci-dessous dans l'ordre.
+
 Exécuter strictement dans l'ordre :
 1. `001_babisource_schema.sql` — Schéma principal (fournisseurs, produits, offres, commandes, sous-commandes, paiements, règlements, grand livre, audit).
 2. `002_auth_rbac_rls.sql` — Tables `profiles`, `roles`, `user_roles`, helpers `has_role()` et politiques RLS back-office.
-3. `003_catalog_brands_and_atomic_rpcs.sql` — Table `brands`, variantes normalisées, bucket Storage et RPC atomiques `SELECT ... FOR UPDATE` (`assign_suborder_atomic`, `confirm_suborder_atomic`, `reject_suborder_atomic`, `cancel_suborder_atomic`, `deliver_suborder_atomic`).
+3. `003_catalog_brands_variants_atomic_rpc.sql` — Table `brands`, variantes normalisées, bucket Storage et RPC atomiques `SELECT ... FOR UPDATE` (`assign_suborder_atomic`, `confirm_suborder_atomic`, `reject_suborder_atomic`, `cancel_suborder_atomic`, `deliver_suborder_atomic`).
 4. `004_aftersales_refunds_reconciliation.sql` — Colonnes SAV/retours/litiges/preuves, tables `refunds` et `reconciliations`.
 5. `005_portals_rls_isolation.sql` — Rattachement `profiles.supplier_id` / `profiles.courier_id`, rôles `SUPPLIER` / `COURIER`, fonctions `current_supplier_id()` / `current_courier_id()` et politiques RLS strictes sur `supplier_products`, `supplier_orders` et `supplier_settlements`.
 
@@ -26,7 +29,8 @@ Exécuter strictement dans l'ordre :
 Configurer côté serveur (ne jamais commiter de secrets) :
 - `APP_ENV=production` — Désactive les données de démonstration et bloque `POST /api/v1/demo/reset`.
 - `NODE_ENV=production`
-- `SESSION_SECRET=<chaîne aléatoire 64+ caractères hex>` — Indispensable pour stabiliser la signature HMAC des sessions en cas de redémarrage.
+- `SESSION_SECRET=<chaîne aléatoire 64+ caractères hex>` — Indispensable pour stabiliser la signature HMAC des sessions en cas de redémarrage. **Le serveur refuse de démarrer en production sans `SESSION_SECRET` et `CUSTOMER_SESSION_SECRET`** (`assertProductionSecrets` dans `server/lib/env.ts`).
+- `CUSTOMER_SESSION_SECRET=<chaîne aléatoire 64+ caractères hex>` — Signature des sessions client boutique (7 jours), séparée du secret staff.
 - `VITE_SUPABASE_URL=https://<project>.supabase.co`
 - `VITE_SUPABASE_PUBLISHABLE_KEY=<clé publique publishable>`
 - `SUPABASE_SERVICE_ROLE_KEY=<clé secrète serveur uniquement>`

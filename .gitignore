@@ -6,3 +6,8 @@ coverage/
 *.log
 .env*
 !.env.example
+# Données runtime locales (régénérées au premier démarrage : seed démo en dev,
+# état vide en production). Ne jamais committer de données réelles ici :
+# comptes clients (customers.json), admin local (auth.json), état (store.json).
+data/*.json
+data/*.tmp

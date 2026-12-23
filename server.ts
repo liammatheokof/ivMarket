@@ -14,6 +14,7 @@ import { settingsRouter } from './server/routes/settings.ts';
 import { storefrontRouter } from './server/routes/storefront.ts';
 import { usersRouter } from './server/routes/users.ts';
 import { portalsRouter } from './server/routes/portals.ts';
+import { assertProductionSecrets } from './server/lib/env.ts';
 
 const app = express();
 app.disable('x-powered-by');
@@ -59,6 +60,9 @@ function parseCliArg(flag: string): string | undefined {
 }
 
 async function startServer() {
+  // Échoue immédiatement (message explicite) si des secrets de session
+  // obligatoires en production sont absents, au lieu de démarrer en mode dégradé.
+  assertProductionSecrets();
   const isProd = process.env.NODE_ENV === 'production';
   const port = Number(parseCliArg('--port') || (isProd ? process.env.PORT : undefined) || 3000);
   const host = parseCliArg('--host') || '0.0.0.0';

@@ -40,6 +40,10 @@ export default defineConfig(() => {
       },
     },
     server: {
+      // Dev/preview uniquement : autorise les hôtes proxy de prévisualisation
+      // (sinon Vite 8 bloque les requêtes avec HTTP 403). Sans effet en production,
+      // où le serveur Express sert dist/ sans passer par le serveur Vite.
+      allowedHosts: true as const,
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
