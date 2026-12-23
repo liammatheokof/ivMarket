@@ -283,3 +283,29 @@ Les 2 copies publiques redondantes de `PROMPT_MASTER.md` sous `public/assets/ais
 ### ⏳ Reste en P1 (différé volontairement)
 
 TypeScript en mode `strict` (changement invasif, à traiter en passe dédiée), régénération OpenAPI (36 chemins documentés vs 77 réels), découpage interne de la boutique (`CheckoutView` 1 146 l. dans le chunk Marketplace), optimisation des images sources `src/assets` (4,7 Mo).
+
+---
+
+## Addendum — clôture des différés P1, appliqué le 23/12/2026 (3e passe)
+
+### ✅ TypeScript `strict` activé — zéro erreur sur tout le dépôt
+
+`tsconfig.json` passe en `"strict": true` avec `noFallthroughCasesInSwitch`, `noImplicitReturns`, `noUnusedLocals` et `noUnusedParameters` (2 symboles inutilisés corrigés). Probes préalables un par un : ces flags passaient sans correction massive ; `exactOptionalPropertyTypes` (19 erreurs), `noUncheckedIndexedAccess` (122 erreurs) et `noPropertyAccessFromIndexSignature` (174 erreurs) restent volontairement désactivés.
+
+### ✅ Images sources optimisées : 4,7 Mo → 300 Ko (−94 %)
+
+Les 8 visuels de `src/assets/images/` sont convertis en **WebP** (qualité 78, hero 1376×768, produits 900 px max) via ImageMagick/libwebp ; les JPG sont retirés du dépôt et les références du seed (`server/store.ts`) et du hero boutique pointent sur les `.webp`. Le plugin Vite `copy-unbundled-src-assets` les copie toujours dans `dist/src/assets/images/` en production.
+**Migration des états existants** : un état persisté avant cette passe référence encore les anciens `.jpg` — `server.ts` sert désormais le `.webp` de même nom pour toute URL `/src/assets/images/*.jpg` connue (vérifié par curl : catalogue local intégralement en 200 `image/webp`, aucun reseed requis).
+
+### ✅ Découpage interne de la boutique : chunk Marketplace 234 Ko → 60 Ko
+
+Les 7 sous-vues (`StorefrontCatalogView`, `ProductDetailView`, `CartDrawer`, `CheckoutView`, `OrderTrackingView`, `CustomerAuthView`, `CustomerAccountView`) passent en `React.lazy`/`Suspense` dans `MarketplaceView.tsx` ; le panier (`CartDrawer`) n'est monté que s'il est ouvert. L'accueil, l'en-tête et le pied de page restent dans le chunk principal (60 Ko, gzip 14 Ko). Le tunnel de commande (48 Ko), le compte client (33 Ko) et le détail produit (32 Ko) se chargent à la demande.
+
+### ✅ OpenAPI régénéré : 36 → 76 chemins, 80 opérations
+
+`docs/openapi.yaml` (v1.1.0) documente l'intégralité de l'API réelle : back-office, portails fournisseur/livreur, marques/variantes/imports catalogue, SAV, refunds, réconciliations, et toute la boutique (`/storefront/*`, avec schéma `customerBearerAuth` distinct du Bearer staff). Paramètres de chemin déclarés, `operationId` uniques, réponses d'erreur partagées (`BadRequest`/`Unauthorized`/`Forbidden`/`NotFound`), export CSV en `text/csv`. Spécification **validée** (parse YAML + `openapi-spec-validator`, OpenAPI 3.1).
+**Anti-dérive** : `tests/openapi.test.ts` compare en CI les opérations documentées aux handlers réellement déclarés dans `server/routes/*.ts` (montages de `server.ts` pris en compte) — tout nouvel endpoint non documenté fait échouer la suite (18 tests au total, lint `strict` inclus).
+
+### ⏳ Hors périmètre de cette passe
+
+Persistance incrémentale Supabase (remplacer la synchronisation full-state par transaction — chantier P2), flags TypeScript plus restrictifs listés ci-dessus, `DashboardView`/`recharts` (~452 Ko à la demande, inchangé).

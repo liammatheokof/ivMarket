@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { isSupabaseActive, refreshSupabaseBridge } from './server/store.ts';
@@ -82,6 +83,28 @@ app.use('/uploads', express.static(path.resolve(process.cwd(), 'public/uploads')
   maxAge: '7d',
   fallthrough: true,
 }));
+
+// Compatibilité des URLs image héritées : les états persistés avant la
+// migration JPG → WebP référencent encore d'anciens fichiers .jpg.
+// Le fichier source porte le même nom en .webp — on le sert directement
+// plutôt que de casser les images des déploiements existants.
+app.use('/src/assets/images', (req, res, next) => {
+  if (!req.path.endsWith('.jpg')) {
+    next();
+    return;
+  }
+  const webpName = `${path.basename(req.path, '.jpg')}.webp`;
+  const candidates = [
+    path.resolve(process.cwd(), 'src/assets/images', webpName),
+    path.resolve(process.cwd(), 'dist/src/assets/images', webpName),
+  ];
+  const found = candidates.find((candidate) => fs.existsSync(candidate));
+  if (!found) {
+    next();
+    return;
+  }
+  res.sendFile(found);
+});
 
 // Gestion centralisée des erreurs API
 app.use('/api', (_req, res) => {

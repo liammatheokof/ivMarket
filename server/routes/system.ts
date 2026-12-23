@@ -130,7 +130,7 @@ systemRouter.post('/inventory/sweep-stale', requirePermission('inventory'), asyn
   res.json({ expiredCount });
 });
 
-systemRouter.post('/demo/reset', requirePermission('settings', { useRealRoleOnly: true }), async (req, res) => {
+systemRouter.post('/demo/reset', requirePermission('settings', { useRealRoleOnly: true }), async (_req, res) => {
   if (isProductionMode()) {
     res.status(403).json({ error: 'Réinitialisation de démonstration désactivée en production.' });
     return;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -13,24 +13,51 @@ import {
 } from '../lib/storefrontApi.ts';
 import { MarketplaceHeader, type StorefrontRoute } from '../components/marketplace/MarketplaceHeader.tsx';
 import { ProductCard } from '../components/marketplace/ProductCard.tsx';
-import { ProductDetailView } from '../components/marketplace/ProductDetailView.tsx';
-import { CartDrawer } from '../components/marketplace/CartDrawer.tsx';
-import { CheckoutView } from '../components/marketplace/CheckoutView.tsx';
-import { OrderTrackingView } from '../components/marketplace/OrderTrackingView.tsx';
 import { StorefrontFooter } from '../components/marketplace/StorefrontFooter.tsx';
-import { StorefrontCatalogView, type CatalogSort } from '../components/marketplace/StorefrontCatalogView.tsx';
+import type { CatalogSort } from '../components/marketplace/StorefrontCatalogView.tsx';
 import { HomeCategoriesSection } from '../components/marketplace/HomeCategoriesSection.tsx';
 import { HomeFeaturesSection } from '../components/marketplace/HomeFeaturesSection.tsx';
 import { HomeArrivalsSection } from '../components/marketplace/HomeArrivalsSection.tsx';
 import { NewsletterSection } from '../components/marketplace/NewsletterSection.tsx';
-import { CustomerAuthView } from '../components/marketplace/CustomerAuthView.tsx';
-import { CustomerAccountView, type AccountTab } from '../components/marketplace/CustomerAccountView.tsx';
+import type { AccountTab } from '../components/marketplace/CustomerAccountView.tsx';
 import { ToastStack, type ToastMessage } from '../components/Toast.tsx';
+
+// Sous-vues boutique chargées à la demande : l'accueil (première impression)
+// ne télécharge ni le tunnel de commande, ni l'espace compte, ni le panier.
+const StorefrontCatalogView = lazy(() =>
+  import('../components/marketplace/StorefrontCatalogView.tsx').then((m) => ({ default: m.StorefrontCatalogView }))
+);
+const ProductDetailView = lazy(() =>
+  import('../components/marketplace/ProductDetailView.tsx').then((m) => ({ default: m.ProductDetailView }))
+);
+const CartDrawer = lazy(() =>
+  import('../components/marketplace/CartDrawer.tsx').then((m) => ({ default: m.CartDrawer }))
+);
+const CheckoutView = lazy(() =>
+  import('../components/marketplace/CheckoutView.tsx').then((m) => ({ default: m.CheckoutView }))
+);
+const OrderTrackingView = lazy(() =>
+  import('../components/marketplace/OrderTrackingView.tsx').then((m) => ({ default: m.OrderTrackingView }))
+);
+const CustomerAuthView = lazy(() =>
+  import('../components/marketplace/CustomerAuthView.tsx').then((m) => ({ default: m.CustomerAuthView }))
+);
+const CustomerAccountView = lazy(() =>
+  import('../components/marketplace/CustomerAccountView.tsx').then((m) => ({ default: m.CustomerAccountView }))
+);
+
+function RouteFallback({ label = 'Chargement…' }: { label?: string }) {
+  return (
+    <div role="status" className="py-16 flex items-center justify-center">
+      <p className="text-sm text-slate-500">{label}</p>
+    </div>
+  );
+}
 
 const CART_STORAGE_KEY = 'babisource_cart_v1';
 const COMMUNE_STORAGE_KEY = 'babisource_commune_v1';
 const THEME_STORAGE_KEY = 'babisource_theme_v1';
-const HERO_IMAGE = '/src/assets/images/marketplace_hero_abidjan_1797968745449.jpg';
+const HERO_IMAGE = '/src/assets/images/marketplace_hero_abidjan_1797968745449.webp';
 
 function loadSavedDarkMode(): boolean {
   try {
@@ -565,36 +592,41 @@ export function MarketplaceView() {
 
                 {/* CATALOGUE COMPLET & FILTRES AVANCÉS (Prix FCFA + Disponibilité fournisseurs) */}
                 {route === 'catalog' && (
-                  <StorefrontCatalogView
-                    products={catalog.products}
-                    categories={catalog.categories}
-                    selectedCategory={selectedCategory}
-                    sortBy={sortBy}
-                    onSelectCategory={setSelectedCategory}
-                    onChangeSort={setSortBy}
-                    onSelectProduct={handleSelectProduct}
-                    onQuickAdd={(item) => handleAddToCart(item, item.variants[0]?.label || 'Standard', 1)}
-                  />
+                  <Suspense fallback={<RouteFallback label="Chargement du catalogue…" />}>
+                    <StorefrontCatalogView
+                      products={catalog.products}
+                      categories={catalog.categories}
+                      selectedCategory={selectedCategory}
+                      sortBy={sortBy}
+                      onSelectCategory={setSelectedCategory}
+                      onChangeSort={setSortBy}
+                      onSelectProduct={handleSelectProduct}
+                      onQuickAdd={(item) => handleAddToCart(item, item.variants[0]?.label || 'Standard', 1)}
+                    />
+                  </Suspense>
                 )}
 
                 {/* FICHE PRODUIT (PDP) + AVIS CLIENTS */}
                 {route === 'product' && selectedProduct && (
-                  <ProductDetailView
-                    product={selectedProduct}
-                    relatedProducts={relatedProducts}
-                    returnPolicyDays={catalog.platform.returnPolicyDays}
-                    isAuthenticated={Boolean(customer)}
-                    onBack={() => navigate('catalog')}
-                    onSelectProduct={handleSelectProduct}
-                    onAddToCart={handleAddToCart}
-                    onRequireAuthForReview={handleRequireAuthForReview}
-                    onReviewSummaryChange={handleReviewSummaryChange}
-                    onNotify={notify}
-                  />
+                  <Suspense fallback={<RouteFallback label="Chargement de la fiche produit…" />}>
+                    <ProductDetailView
+                      product={selectedProduct}
+                      relatedProducts={relatedProducts}
+                      returnPolicyDays={catalog.platform.returnPolicyDays}
+                      isAuthenticated={Boolean(customer)}
+                      onBack={() => navigate('catalog')}
+                      onSelectProduct={handleSelectProduct}
+                      onAddToCart={handleAddToCart}
+                      onRequireAuthForReview={handleRequireAuthForReview}
+                      onReviewSummaryChange={handleReviewSummaryChange}
+                      onNotify={notify}
+                    />
+                  </Suspense>
                 )}
 
               {/* TUNNEL DE COMMANDE (PROTÉGÉ PAR COMPTE CLIENT) */}
               {route === 'checkout' && (
+                <Suspense fallback={<RouteFallback label="Chargement de la commande…" />}>
                 <CheckoutView
                   items={cart}
                   zones={catalog.deliveryZones}
@@ -618,27 +650,31 @@ export function MarketplaceView() {
                     navigate('track');
                   }}
                 />
+                </Suspense>
               )}
 
               {/* CONNEXION / INSCRIPTION CLIENT */}
               {(route === 'login' || route === 'register') && (
-                <CustomerAuthView
-                  mode={route}
-                  zones={catalog.deliveryZones}
-                  pendingCartCount={cartCount}
-                  pendingCartTotalXof={cart.reduce((sum, i) => sum + i.unitPriceXof * i.quantity, 0)}
-                  fromCheckoutGuard={authRedirectToCheckout}
-                  onSwitchMode={(nextMode) => navigate(nextMode)}
-                  onAuthenticated={handleCustomerAuthenticated}
-                  onBack={() => navigate(authRedirectToCheckout ? 'catalog' : 'home')}
-                />
+                <Suspense fallback={<RouteFallback label="Chargement de la connexion…" />}>
+                  <CustomerAuthView
+                    mode={route}
+                    zones={catalog.deliveryZones}
+                    pendingCartCount={cartCount}
+                    pendingCartTotalXof={cart.reduce((sum, i) => sum + i.unitPriceXof * i.quantity, 0)}
+                    fromCheckoutGuard={authRedirectToCheckout}
+                    onSwitchMode={(nextMode) => navigate(nextMode)}
+                    onAuthenticated={handleCustomerAuthenticated}
+                    onBack={() => navigate(authRedirectToCheckout ? 'catalog' : 'home')}
+                  />
+                </Suspense>
               )}
 
               {/* ESPACE COMPTE CLIENT */}
-              {route === 'account' &&
+              {route === 'account' && (
+                <Suspense fallback={<RouteFallback label="Chargement de votre compte…" />}>
                 (customer ? (
                   <CustomerAccountView
-                    customer={customer}
+                    customer={customer!}
                     zones={catalog.deliveryZones}
                     initialTab={accountTab}
                     onCustomerUpdated={(updated) => {
@@ -666,11 +702,15 @@ export function MarketplaceView() {
                     onAuthenticated={handleCustomerAuthenticated}
                     onBack={() => navigate('home')}
                   />
-                ))}
+                ))
+                </Suspense>
+              )}
 
               {/* SUIVI DE COMMANDE */}
               {route === 'track' && (
-                <OrderTrackingView initialRef={trackPrefill.ref} initialPhone={trackPrefill.phone} />
+                <Suspense fallback={<RouteFallback label="Chargement du suivi…" />}>
+                  <OrderTrackingView initialRef={trackPrefill.ref} initialPhone={trackPrefill.phone} />
+                </Suspense>
               )}
             </motion.div>
           </AnimatePresence>
@@ -690,8 +730,10 @@ export function MarketplaceView() {
         }}
       />
 
-      <CartDrawer
-        open={cartOpen}
+      {cartOpen && (
+        <Suspense fallback={null}>
+          <CartDrawer
+            open={cartOpen}
         items={cart}
         zones={catalog?.deliveryZones || []}
         selectedCommune={selectedCommune}
@@ -717,7 +759,9 @@ export function MarketplaceView() {
           }
           navigate('checkout');
         }}
-      />
+          />
+        </Suspense>
+      )}
 
       <ToastStack
         toasts={toasts}

@@ -4,7 +4,6 @@ import {
   type DashboardMetrics,
   type DatabaseState,
   type DuplicateMatch,
-  type Product,
   type Supplier,
   type SupplierOffer,
   type SupplierSubOrder,
