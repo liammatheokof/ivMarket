@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import * as XLSX from 'xlsx';
 import { Upload, Download, CheckCircle2, AlertTriangle, Loader2 } from 'lucide-react';
+import { downloadXlsx, parseCsv, rowsToRecords, type SpreadsheetRow } from '../../lib/spreadsheet.ts';
 import {
   formatDateTime,
   formatXOF,
@@ -54,19 +54,24 @@ export function ReconciliationPanel({
   const [loading, setLoading] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
-  const handleDownloadTemplate = () => {
-    const ws = XLSX.utils.json_to_sheet([
-      {
-        reference: 'WV-TX-2026-0001',
-        date: new Date().toISOString().slice(0, 10),
-        montant_xof: 29500,
-        commande: 'CMD-2026-101',
-        note: 'Extrait officiel opérateur',
-      },
-    ]);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Releve');
-    XLSX.writeFile(wb, `babisource-modele-rapprochement-${provider.toLowerCase()}.xlsx`);
+  const handleDownloadTemplate = async () => {
+    try {
+      await downloadXlsx(
+        [
+          {
+            reference: 'WV-TX-2026-0001',
+            date: new Date().toISOString().slice(0, 10),
+            montant_xof: 29500,
+            commande: 'CMD-2026-101',
+            note: 'Extrait officiel opérateur',
+          },
+        ],
+        'Releve',
+        `babisource-modele-rapprochement-${provider.toLowerCase()}.xlsx`
+      );
+    } catch (err) {
+      notify('error', `Échec du téléchargement du modèle : ${(err as Error).message}`);
+    }
   };
 
   const handleFileUpload = async (file: File | undefined) => {
@@ -74,10 +79,16 @@ export function ReconciliationPanel({
     setLoading(true);
     setPreview(null);
     try {
-      const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: 'array' });
-      const sheet = wb.Sheets[wb.SheetNames[0]];
-      const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
+      const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
+      let rawRows: SpreadsheetRow[];
+      if (extension === 'csv') {
+        rawRows = parseCsv(await file.text());
+      } else if (extension === 'xlsx') {
+        const { readSheet } = await import('read-excel-file/universal-single-thread');
+        rawRows = rowsToRecords(await readSheet(file));
+      } else {
+        throw new Error('Format non pris en charge : utilisez un fichier .xlsx ou .csv (les anciens .xls ne sont plus lus).');
+      }
       const mapped: ParsedStatementRow[] = [];
 
       for (const r of rawRows) {
@@ -172,7 +183,7 @@ export function ReconciliationPanel({
           </div>
           <button
             type="button"
-            onClick={handleDownloadTemplate}
+            onClick={() => void handleDownloadTemplate()}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
           >
             <Download className="w-3.5 h-3.5" />
@@ -199,7 +210,7 @@ export function ReconciliationPanel({
             <span>Importer relevé (.csv / .xlsx)</span>
             <input
               type="file"
-              accept=".csv,.xlsx,.xls"
+              accept=".csv,.xlsx"
               className="hidden"
               onChange={(e) => handleFileUpload(e.target.files?.[0])}
             />

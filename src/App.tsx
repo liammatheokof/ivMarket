@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { MotionConfig, motion, AnimatePresence } from 'motion/react';
 import {
   api,
@@ -8,20 +8,52 @@ import {
   type AuthUser,
   type BootstrapPayload,
 } from './lib/api.ts';
-import { supabaseBrowser } from './lib/supabase.ts';
 import { AppShell, type NavKey } from './components/AppShell.tsx';
-import { AuthGate } from './components/AuthGate.tsx';
 import { ToastStack, type ToastMessage } from './components/Toast.tsx';
-import { MarketplaceView } from './views/MarketplaceView.tsx';
-import { DashboardView } from './views/DashboardView.tsx';
-import { SuppliersView } from './views/SuppliersView.tsx';
-import { CatalogView } from './views/CatalogView.tsx';
-import { OrdersView } from './views/OrdersView.tsx';
-import { LogisticsView } from './views/LogisticsView.tsx';
-import { FinanceView } from './views/FinanceView.tsx';
-import { SettingsView } from './views/SettingsView.tsx';
-import { SupplierPortalView } from './views/SupplierPortalView.tsx';
-import { CourierPortalView } from './views/CourierPortalView.tsx';
+// Code-splitting : chaque surface/vue est chargée à la demande, pour que
+// la boutique publique ne télécharge pas le back-office (et inversement),
+// et que recharts (Dashboard) ou les vues portails ne pèsent pas sur l'entrée.
+const MarketplaceView = lazy(() =>
+  import('./views/MarketplaceView.tsx').then((m) => ({ default: m.MarketplaceView }))
+);
+const DashboardView = lazy(() =>
+  import('./views/DashboardView.tsx').then((m) => ({ default: m.DashboardView }))
+);
+const SuppliersView = lazy(() =>
+  import('./views/SuppliersView.tsx').then((m) => ({ default: m.SuppliersView }))
+);
+const CatalogView = lazy(() =>
+  import('./views/CatalogView.tsx').then((m) => ({ default: m.CatalogView }))
+);
+const OrdersView = lazy(() => import('./views/OrdersView.tsx').then((m) => ({ default: m.OrdersView })));
+const LogisticsView = lazy(() =>
+  import('./views/LogisticsView.tsx').then((m) => ({ default: m.LogisticsView }))
+);
+const FinanceView = lazy(() =>
+  import('./views/FinanceView.tsx').then((m) => ({ default: m.FinanceView }))
+);
+const SettingsView = lazy(() =>
+  import('./views/SettingsView.tsx').then((m) => ({ default: m.SettingsView }))
+);
+const SupplierPortalView = lazy(() =>
+  import('./views/SupplierPortalView.tsx').then((m) => ({ default: m.SupplierPortalView }))
+);
+const CourierPortalView = lazy(() =>
+  import('./views/CourierPortalView.tsx').then((m) => ({ default: m.CourierPortalView }))
+);
+// AuthGate (+ client Supabase) seulement sur l'espace admin : les visiteurs
+// de la boutique ne téléchargent pas @supabase/supabase-js.
+const AuthGate = lazy(() =>
+  import('./components/AuthGate.tsx').then((m) => ({ default: m.AuthGate }))
+);
+
+function LoadingFallback({ label = 'Chargement…' }: { label?: string }) {
+  return (
+    <div role="status" className="min-h-[40vh] flex items-center justify-center p-4">
+      <p className="text-sm text-slate-500">{label}</p>
+    </div>
+  );
+}
 
 type AppSurface = 'storefront' | 'admin';
 
@@ -80,6 +112,7 @@ export default function App() {
     } catch {
       // session already expired
     }
+    const { supabaseBrowser } = await import('./lib/supabase.ts');
     if (supabaseBrowser) {
       await supabaseBrowser.auth.signOut().catch(() => {});
     }
@@ -107,6 +140,9 @@ export default function App() {
         const status = await api.authStatus();
         if (!active) return;
         setAuthStatus(status);
+        const { supabaseBrowser } = status.supabaseAuthReady
+          ? await import('./lib/supabase.ts')
+          : { supabaseBrowser: null };
         if (status.supabaseAuthReady && supabaseBrowser) {
           const { data: sessionData } = await supabaseBrowser.auth.getSession();
           const token = sessionData.session?.access_token;
@@ -163,7 +199,9 @@ export default function App() {
   if (surface === 'storefront') {
     return (
       <MotionConfig reducedMotion="user">
-        <MarketplaceView />
+        <Suspense fallback={<LoadingFallback label="Ouverture de la boutique…" />}>
+          <MarketplaceView />
+        </Suspense>
       </MotionConfig>
     );
   }
@@ -187,7 +225,9 @@ export default function App() {
           >
             ← Boutique publique
           </button>
-          <AuthGate status={authStatus} onAuthenticated={(authUser) => setUser(authUser)} />
+          <Suspense fallback={<LoadingFallback label="Chargement de la connexion…" />}>
+            <AuthGate status={authStatus} onAuthenticated={(authUser) => setUser(authUser)} />
+          </Suspense>
         </div>
       </MotionConfig>
     );
@@ -207,7 +247,9 @@ export default function App() {
   if (user.effectiveRole === 'SUPPLIER') {
     return (
       <MotionConfig reducedMotion="user">
-        <SupplierPortalView user={user} onLogout={handleLogout} notify={notify} />
+        <Suspense fallback={<LoadingFallback label="Ouverture de votre espace fournisseur…" />}>
+          <SupplierPortalView user={user} onLogout={handleLogout} notify={notify} />
+        </Suspense>
         <ToastStack
           toasts={toasts}
           onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
@@ -219,7 +261,9 @@ export default function App() {
   if (user.effectiveRole === 'COURIER') {
     return (
       <MotionConfig reducedMotion="user">
-        <CourierPortalView user={user} onLogout={handleLogout} notify={notify} />
+        <Suspense fallback={<LoadingFallback label="Ouverture de votre espace livreur…" />}>
+          <CourierPortalView user={user} onLogout={handleLogout} notify={notify} />
+        </Suspense>
         <ToastStack
           toasts={toasts}
           onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
@@ -273,19 +317,21 @@ export default function App() {
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.16 }}
             >
-              {activeNav === 'dashboard' && (
-                <DashboardView data={data} onNavigate={handleNavigate} onRefresh={loadData} notify={notify} />
-              )}
-              {activeNav === 'suppliers' && <SuppliersView data={data} onRefresh={loadData} notify={notify} />}
-              {activeNav === 'catalog' && (
-                <CatalogView data={data} onRefresh={loadData} notify={notify} initialSubTab={catalogSubHint} />
-              )}
-              {activeNav === 'orders' && (
-                <OrdersView data={data} onRefresh={loadData} notify={notify} initialFilter={orderFilterHint} />
-              )}
-              {activeNav === 'logistics' && <LogisticsView data={data} onRefresh={loadData} notify={notify} />}
-              {activeNav === 'finance' && <FinanceView data={data} onRefresh={loadData} notify={notify} />}
-              {activeNav === 'settings' && <SettingsView data={data} onRefresh={loadData} notify={notify} />}
+              <Suspense fallback={<LoadingFallback />}>
+                {activeNav === 'dashboard' && (
+                  <DashboardView data={data} onNavigate={handleNavigate} onRefresh={loadData} notify={notify} />
+                )}
+                {activeNav === 'suppliers' && <SuppliersView data={data} onRefresh={loadData} notify={notify} />}
+                {activeNav === 'catalog' && (
+                  <CatalogView data={data} onRefresh={loadData} notify={notify} initialSubTab={catalogSubHint} />
+                )}
+                {activeNav === 'orders' && (
+                  <OrdersView data={data} onRefresh={loadData} notify={notify} initialFilter={orderFilterHint} />
+                )}
+                {activeNav === 'logistics' && <LogisticsView data={data} onRefresh={loadData} notify={notify} />}
+                {activeNav === 'finance' && <FinanceView data={data} onRefresh={loadData} notify={notify} />}
+                {activeNav === 'settings' && <SettingsView data={data} onRefresh={loadData} notify={notify} />}
+              </Suspense>
             </motion.div>
           </AnimatePresence>
         )}

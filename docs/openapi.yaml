@@ -1,13 +1,39 @@
 openapi: 3.1.0
 info:
   title: BabiSource API — Dropshipping Côte d'Ivoire
-  version: 1.0.0
-  description: >
-    API REST du back-office multi-fournisseurs BabiSource (FCFA/XOF entiers, Africa/Abidjan).
-    Toutes les routes métier exigent un jeton Bearer (Supabase Auth JWT ou session administrateur locale).
+  version: 1.1.0
+  description: >-
+    API REST du back-office multi-fournisseurs BabiSource et de sa boutique
+    publique (FCFA/XOF entiers, Africa/Abidjan).
+    Les routes du back-office exigent un jeton Bearer staff (Supabase Auth JWT
+    ou session administrateur locale sur permissions RBAC).
+    Les routes /storefront/account/* et la publication d'avis exigent un jeton
+    Bearer client distinct (auth boutique).
+    Couverture vérifiée par tests/openapi.test.ts contre server/routes/*.ts.
 servers:
   - url: /api/v1
     description: Serveur local / preview
+tags:
+  - name: Système
+    description: Santé, bootstrap, dashboard, pont Supabase
+  - name: Authentification
+    description: Session staff (admin local et Supabase Auth)
+  - name: Fournisseurs
+    description: CRM fournisseurs et notes internes
+  - name: Catalogue
+    description: Catégories, marques, produits, variantes, offres et imports
+  - name: Commandes
+    description: Commandes multi-fournisseurs, sous-commandes et communications
+  - name: Logistique
+    description: Livreurs partenaires et zones de livraison
+  - name: Finance
+    description: Encaissements, règlements, dépenses, refunds et réconciliations
+  - name: Utilisateurs et paramètres
+    description: Comptes staff et paramètres globaux (droit settings réel requis)
+  - name: Portails
+    description: Portails fournisseur et livreur à isolation stricte par rôle
+  - name: Boutique
+    description: Catalogue public, panier, compte client, commandes et avis
 security:
   - bearerAuth: []
 components:
@@ -16,71 +42,126 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+      description: Jeton staff (session locale bs1 ou JWT Supabase Auth)
+    customerBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Jeton client boutique émis par /storefront/auth/*
   schemas:
     ErrorResponse:
       type: object
       properties:
         error:
           type: string
+    JsonPayload:
+      type: object
+      description: >-
+        Corps JSON validé côté serveur par un schéma Zod propre à chaque
+        endpoint (champs détaillés dans les handlers server/routes).
+      additionalProperties: true
+  responses:
+    BadRequest:
+      description: Payload invalide ou règle métier non satisfaite
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Authentification requise ou invalide
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Permission insuffisante pour cette opération
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Ressource introuvable
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
 paths:
   /health:
     get:
+      tags: [Système]
+      operationId: getHealth
       security: []
       summary: État de santé de l'API
       responses:
         '200':
-          description: Service opérationnel
-  /auth/status:
+          description: Service opérationnel (environnement, XOF, Africa/Abidjan, supabaseActive)
+  /supabase/status:
     get:
-      security: []
-      summary: Configuration d'authentification (Supabase Auth / Admin local)
+      tags: [Système]
+      operationId: getSupabaseStatus
+      summary: Diagnostic des tables Supabase PostgreSQL (droit settings réel requis)
       responses:
         '200':
-          description: Statut d'authentification
-  /auth/setup-admin:
-    post:
-      security: []
-      summary: Configuration initiale unique du Super Administrateur (haché scrypt)
-      responses:
-        '201':
-          description: Compte créé et session émise
-        '409':
-          description: Compte administrateur déjà configuré
-  /auth/login:
-    post:
-      security: []
-      summary: Connexion administrateur local
-      responses:
-        '200':
-          description: Session Bearer émise
+          description: État de connexion Supabase
         '401':
-          description: Identifiants invalides
-        '429':
-          description: Trop de tentatives
-  /auth/me:
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /supabase/sql:
     get:
-      summary: Identité et rôle de la session courante
+      tags: [Système]
+      operationId: getSupabaseSql
+      summary: Scripts SQL de migration (droit settings réel requis)
+      parameters:
+        - name: file
+          in: query
+          schema:
+            type: string
+            enum: ['001', '002', '003', '004', '005']
+            default: '001'
       responses:
         '200':
-          description: Session valide
+          description: Contenu SQL de la migration demandée (file et sql)
         '401':
-          description: Non authentifié
-  /auth/logout:
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /supabase/sync:
     post:
-      summary: Fermeture de session
+      tags: [Système]
+      operationId: syncSupabase
+      summary: Synchronisation du pont Supabase PostgreSQL (droit settings réel requis)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                seedIfEmpty:
+                  type: boolean
+                  description: Amorcer les tables si elles sont vides
       responses:
         '200':
-          description: Déconnecté
+          description: Statut après synchronisation
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /bootstrap:
     get:
-      summary: Chargement initial du back-office
+      tags: [Système]
+      operationId: getBootstrap
+      summary: Chargement initial du back-office (authentification requise)
       responses:
         '200':
-          description: Données opérationnelles et métriques
+          description: État opérationnel enrichi et métriques courantes
         '401':
-          description: Authentification requise
+          $ref: '#/components/responses/Unauthorized'
   /dashboard:
     get:
+      tags: [Système]
+      operationId: getDashboard
       summary: Indicateurs financiers et opérationnels par période
       parameters:
         - name: period
@@ -88,182 +169,1529 @@ paths:
           schema:
             type: string
             default: 30d
-      responses:
-        '200':
-          description: Métriques agrégées
-  /supabase/status:
-    get:
-      summary: Diagnostic des tables Supabase PostgreSQL (droit settings réel requis)
-      responses:
-        '200':
-          description: État de connexion Supabase
-  /supabase/sql:
-    get:
-      summary: Récupération des scripts SQL de migration (001 ou 002)
-      parameters:
-        - name: file
+        - name: start
           in: query
           schema:
             type: string
-            enum: ['001', '002']
+            format: date
+        - name: end
+          in: query
+          schema:
+            type: string
+            format: date
       responses:
         '200':
-          description: Contenu SQL
-  /supabase/sync:
-    post:
-      summary: Synchronisation du pont Supabase PostgreSQL
-      responses:
-        '200':
-          description: Statut après synchronisation
-  /suppliers:
-    post:
-      summary: Création d'un fournisseur (droit suppliers)
-      responses:
-        '201':
-          description: Fournisseur créé
-  /suppliers/{id}:
-    patch:
-      summary: Mise à jour d'un fournisseur (droit suppliers)
-      responses:
-        '200':
-          description: Fournisseur mis à jour
-  /suppliers/{id}/notes:
-    post:
-      summary: Ajout d'une note CRM interne (droit suppliers)
-      responses:
-        '201':
-          description: Note enregistrée
-  /categories:
-    post:
-      summary: Création d'une catégorie (droit catalog)
-      responses:
-        '201':
-          description: Catégorie créée
-  /categories/{id}:
-    patch:
-      summary: Mise à jour d'une catégorie (droit catalog)
-      responses:
-        '200':
-          description: Catégorie mise à jour
-  /catalog/check-duplicates:
-    post:
-      summary: Détection de produits similaires avant création
-      responses:
-        '200':
-          description: Correspondances potentielles
-  /products:
-    post:
-      summary: Création d'une fiche produit centralisée (droit catalog)
-      responses:
-        '201':
-          description: Produit créé
-  /products/{id}:
-    patch:
-      summary: Mise à jour prix public / publication / conformité (droit catalog)
-      responses:
-        '200':
-          description: Produit mis à jour
-  /offers:
-    post:
-      summary: Rattachement d'une offre fournisseur privée (droit catalog)
-      responses:
-        '201':
-          description: Offre créée
-  /offers/{id}/check-stock:
-    post:
-      summary: Vérification et mise à jour de stock fournisseur (droit inventory)
-      responses:
-        '200':
-          description: Stock vérifié
+          description: Métriques agrégées
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /inventory/sweep-stale:
     post:
-      summary: Passage automatique en TO_CONFIRM des stocks obsolètes (droit inventory)
+      tags: [Système]
+      operationId: sweepStaleInventory
+      summary: Passage automatique en À confirmer des stocks obsolètes (droit inventory)
       responses:
         '200':
           description: Nombre d'offres expirées
-  /orders:
-    post:
-      summary: Création d'une commande multi-fournisseurs (droit orders)
-      responses:
-        '201':
-          description: Commande et sous-commandes créées
-  /suborders/{id}/candidates:
-    get:
-      summary: Classement des fournisseurs éligibles pour une sous-commande
-      responses:
-        '200':
-          description: Liste scorée
-  /suborders/{id}/assign:
-    post:
-      summary: Attribution d'une sous-commande à une offre fournisseur (droit orders)
-      responses:
-        '200':
-          description: Sous-commande attribuée
-  /suborders/{id}/transition:
-    post:
-      summary: Transition contrôlée de la machine à états (droit orders)
-      responses:
-        '200':
-          description: Sous-commande mise à jour
-  /communications/preview:
-    post:
-      summary: Génération de message WhatsApp assisté
-      responses:
-        '200':
-          description: Texte et lien wa.me
-  /communications/log:
-    post:
-      summary: Journalisation d'un échange fournisseur (droit orders)
-      responses:
-        '201':
-          description: Échange enregistré
-  /couriers:
-    post:
-      summary: Ajout d'un livreur partenaire (droit logistics)
-      responses:
-        '201':
-          description: Livreur créé
-  /zones/{id}:
-    patch:
-      summary: Mise à jour d'une zone de livraison Abidjan (droit logistics)
-      responses:
-        '200':
-          description: Zone mise à jour
-  /payments/{id}/collect:
-    post:
-      summary: Enregistrement d'un encaissement COD ou Mobile Money (droit finance)
-      responses:
-        '200':
-          description: Paiement mis à jour
-  /settlements:
-    post:
-      summary: Validation d'un règlement fournisseur anti-doublon (droit finance)
-      responses:
-        '201':
-          description: Règlement enregistré
-  /expenses:
-    post:
-      summary: Enregistrement d'une dépense opérationnelle (droit finance)
-      responses:
-        '201':
-          description: Dépense enregistrée
-  /finance/export-csv:
-    get:
-      summary: Export CSV du grand livre FCFA (droit finance)
-      responses:
-        '200':
-          description: Fichier CSV UTF-8
-  /settings:
-    patch:
-      summary: Mise à jour des paramètres globaux (droit settings réel requis)
-      responses:
-        '200':
-          description: Paramètres mis à jour
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /demo/reset:
     post:
-      summary: Réinitialisation des données de démonstration (bloqué en production)
+      tags: [Système]
+      operationId: resetDemoData
+      summary: Réinitialisation des données de démonstration (droit settings réel, bloqué en production)
       responses:
         '200':
           description: Données réinitialisées
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Bloqué en production ou droit manquant
+          $ref: '#/components/responses/Forbidden'
+  /auth/status:
+    get:
+      tags: [Authentification]
+      operationId: getAuthStatus
+      security: []
+      summary: Configuration d'authentification (Supabase Auth et administrateur local)
+      responses:
+        '200':
+          description: Statut et besoin éventuel de configuration initiale
+  /auth/setup-admin:
+    post:
+      tags: [Authentification]
+      operationId: setupAdmin
+      security: []
+      summary: Configuration initiale unique du Super Administrateur (mot de passe haché scrypt)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Compte créé et session émise
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Compte administrateur déjà configuré
+        '429':
+          description: Trop de tentatives
+  /auth/login:
+    post:
+      tags: [Authentification]
+      operationId: loginAdmin
+      security: []
+      summary: Connexion administrateur local
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Session Bearer émise
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          description: Trop de tentatives
+  /auth/me:
+    get:
+      tags: [Authentification]
+      operationId: getCurrentStaffUser
+      summary: Identité et rôle de la session staff courante
+      responses:
+        '200':
+          description: Session valide
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/logout:
+    post:
+      tags: [Authentification]
+      operationId: logoutStaff
+      summary: Fermeture de session staff
+      responses:
+        '200':
+          description: Déconnecté
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /suppliers:
+    post:
+      tags: [Fournisseurs]
+      operationId: createSupplier
+      summary: Création d'un fournisseur (droit suppliers)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Fournisseur créé
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /suppliers/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    patch:
+      tags: [Fournisseurs]
+      operationId: updateSupplier
+      summary: Mise à jour d'un fournisseur (droit suppliers)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Fournisseur mis à jour
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /suppliers/{id}/notes:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Fournisseurs]
+      operationId: addSupplierNote
+      summary: Ajout d'une note CRM interne (droit suppliers)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Note enregistrée
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /categories:
+    post:
+      tags: [Catalogue]
+      operationId: createCategory
+      summary: Création d'une catégorie (droit catalog)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Catégorie créée
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /categories/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    patch:
+      tags: [Catalogue]
+      operationId: updateCategory
+      summary: Mise à jour d'une catégorie (droit catalog)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Catégorie mise à jour
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /catalog/check-duplicates:
+    post:
+      tags: [Catalogue]
+      operationId: checkCatalogDuplicates
+      summary: Détection de produits similaires avant création
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Correspondances potentielles
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /catalog/import:
+    post:
+      tags: [Catalogue]
+      operationId: importCatalog
+      summary: Import en masse de produits et offres (droit catalog)
+      description: >-
+        Modes UPSERT_PRODUCTS_AND_OFFERS ou UPDATE_STOCK_ONLY.
+        Le parsing tableur (CSV ou XLSX) est réalisé côté client
+        avant l'envoi des enregistrements normalisés à cette route.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Résumé de l'import (créés, mis à jour, ignorés, erreurs)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /brands:
+    get:
+      tags: [Catalogue]
+      operationId: listBrands
+      summary: Liste des marques du catalogue
+      responses:
+        '200':
+          description: Marques disponibles
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Catalogue]
+      operationId: createBrand
+      summary: Création d'une marque (droit catalog)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Marque créée
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /brands/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    patch:
+      tags: [Catalogue]
+      operationId: updateBrand
+      summary: Mise à jour d'une marque (droit catalog)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Marque mise à jour
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /products:
+    post:
+      tags: [Catalogue]
+      operationId: createProduct
+      summary: Création d'une fiche produit centralisée (droit catalog)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Produit créé
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /products/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    patch:
+      tags: [Catalogue]
+      operationId: updateProduct
+      summary: Mise à jour prix public, publication et conformité (droit catalog)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Produit mis à jour
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /products/bulk:
+    post:
+      tags: [Catalogue]
+      operationId: bulkUpsertProducts
+      summary: Création ou mise à jour en masse de produits (droit catalog)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Résumé du traitement en masse
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /products/{id}/image:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Catalogue]
+      operationId: uploadProductImage
+      summary: Téléversement d'image produit compressée (droit catalog)
+      description: >-
+        Corps JSON avec dataUrl en base64 (WebP, AVIF, JPEG ou PNG),
+        autorisation d'image et source. L'image est stockée en local
+        ou dans le bucket Supabase Storage selon la configuration.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Produit mis à jour avec la nouvelle image
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /products/{id}/variants:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Catalogue]
+      operationId: createProductVariant
+      summary: Ajout d'une variante à un produit (droit catalog)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Variante créée
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /products/{id}/variants/{variantId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: string
+    patch:
+      tags: [Catalogue]
+      operationId: updateProductVariant
+      summary: Mise à jour d'une variante produit (droit catalog)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Variante mise à jour
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Catalogue]
+      operationId: deleteProductVariant
+      summary: Suppression d'une variante produit (droit catalog)
+      responses:
+        '200':
+          description: Variante supprimée
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /offers:
+    post:
+      tags: [Catalogue]
+      operationId: createOffer
+      summary: Rattachement d'une offre fournisseur privée (droit catalog)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Offre créée
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /offers/bulk:
+    post:
+      tags: [Catalogue]
+      operationId: bulkUpsertOffers
+      summary: Création ou mise à jour en masse d'offres (droit inventory)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Résumé du traitement en masse
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /offers/{id}/check-stock:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Catalogue]
+      operationId: checkOfferStock
+      summary: Vérification et mise à jour de stock fournisseur (droit inventory)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Stock vérifié
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /orders:
+    post:
+      tags: [Commandes]
+      operationId: createStaffOrder
+      summary: Création d'une commande multi-fournisseurs (droit orders)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Commande et sous-commandes créées
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /suborders/{id}/candidates:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Commandes]
+      operationId: listSubOrderCandidates
+      summary: Classement des fournisseurs éligibles pour une sous-commande
+      responses:
+        '200':
+          description: Liste scorée des candidats
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /suborders/{id}/assign:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Commandes]
+      operationId: assignSubOrder
+      summary: Attribution d'une sous-commande à une offre fournisseur (droit orders)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Sous-commande attribuée
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /suborders/{id}/transition:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Commandes]
+      operationId: transitionSubOrder
+      summary: Transition contrôlée de la machine à états (droit orders)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Sous-commande mise à jour
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /suborders/{id}/delivery-failure:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Commandes]
+      operationId: reportDeliveryFailure
+      summary: Déclaration d'un échec de livraison (droits orders ou aftersales)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Échec enregistré et sous-commande mise à jour
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /suborders/{id}/proof-of-delivery:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Commandes]
+      operationId: submitProofOfDelivery
+      summary: Preuve de livraison et confirmation de remise (droit orders)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Preuve enregistrée
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /suborders/{id}/return:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Commandes]
+      operationId: processSubOrderReturn
+      summary: Traitement d'un retour ou d'un litige SAV (droits orders ou aftersales)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Retour enregistré et sous-commande mise à jour
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /communications/preview:
+    post:
+      tags: [Commandes]
+      operationId: previewCommunication
+      summary: Génération de message WhatsApp assisté
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Texte et lien wa.me générés
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /communications/log:
+    post:
+      tags: [Commandes]
+      operationId: logCommunication
+      summary: Journalisation d'un échange fournisseur (droit orders)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Échange enregistré
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /couriers:
+    post:
+      tags: [Logistique]
+      operationId: createCourier
+      summary: Ajout d'un livreur partenaire (droit logistics)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Livreur créé
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /zones/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    patch:
+      tags: [Logistique]
+      operationId: updateDeliveryZone
+      summary: Mise à jour d'une zone de livraison Abidjan (droit logistics)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Zone mise à jour
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /payments/{id}/collect:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Finance]
+      operationId: collectPayment
+      summary: Enregistrement d'un encaissement COD ou Mobile Money (droit finance)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Paiement mis à jour
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /settlements:
+    post:
+      tags: [Finance]
+      operationId: createSettlement
+      summary: Validation d'un règlement fournisseur anti-doublon (droit finance)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Règlement enregistré
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /expenses:
+    post:
+      tags: [Finance]
+      operationId: createExpense
+      summary: Enregistrement d'une dépense opérationnelle (droit finance)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Dépense enregistrée
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /refunds:
+    post:
+      tags: [Finance]
+      operationId: createRefund
+      summary: Enregistrement d'un remboursement client (droit finance)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Remboursement enregistré
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /reconciliations/preview:
+    post:
+      tags: [Finance]
+      operationId: previewReconciliation
+      summary: Aperçu de rapprochement bancaire ou Mobile Money (droit finance)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Écarts et correspondances proposées
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /reconciliations/confirm:
+    post:
+      tags: [Finance]
+      operationId: confirmReconciliation
+      summary: Confirmation et application d'un rapprochement (droit finance)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Rapprochement appliqué
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /finance/export-csv:
+    get:
+      tags: [Finance]
+      operationId: exportLedgerCsv
+      summary: Export CSV du grand livre FCFA (droit finance)
+      responses:
+        '200':
+          description: Fichier CSV UTF-8 avec BOM des écritures du grand livre
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /settings:
+    patch:
+      tags: [Utilisateurs et paramètres]
+      operationId: updateSettings
+      summary: Mise à jour des paramètres globaux (droit settings réel requis)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Paramètres mis à jour
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /users:
+    get:
+      tags: [Utilisateurs et paramètres]
+      operationId: listStaffUsers
+      summary: Liste des comptes staff (droit settings réel requis)
+      responses:
+        '200':
+          description: Comptes administrateur principal, locaux et Supabase
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Utilisateurs et paramètres]
+      operationId: createStaffUser
+      summary: Création d'un compte staff (droit settings réel requis)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Compte staff créé
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /users/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    patch:
+      tags: [Utilisateurs et paramètres]
+      operationId: updateStaffUser
+      summary: Mise à jour d'un compte staff (droit settings réel requis)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Compte staff mis à jour
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /portals/supplier/overview:
+    get:
+      tags: [Portails]
+      operationId: getSupplierPortalOverview
+      summary: Vue d'ensemble du portail fournisseur (droit supplier_portal)
+      responses:
+        '200':
+          description: Offres et sous-commandes du fournisseur connecté uniquement
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /portals/supplier/offers/{id}/stock:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    patch:
+      tags: [Portails]
+      operationId: updateSupplierOfferStock
+      summary: Mise à jour de stock par le fournisseur lui-même (droit supplier_portal)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Stock mis à jour
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /portals/supplier/suborders/{id}/respond:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Portails]
+      operationId: respondToSupplierSubOrder
+      summary: Réponse du fournisseur à une sous-commande attribuée (droit supplier_portal)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Réponse enregistrée
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /portals/courier/overview:
+    get:
+      tags: [Portails]
+      operationId: getCourierPortalOverview
+      summary: Vue d'ensemble du portail livreur (droit courier_portal)
+      responses:
+        '200':
+          description: Livraisons du livreur connecté uniquement
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /portals/courier/suborders/{id}/status:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Portails]
+      operationId: updateCourierSubOrderStatus
+      summary: Changement de statut de livraison par le livreur (droit courier_portal)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Statut mis à jour
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /portals/courier/suborders/{id}/deliver:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Portails]
+      operationId: deliverCourierSubOrder
+      summary: Confirmation de remise au client par le livreur (droit courier_portal)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Livraison confirmée
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /portals/courier/suborders/{id}/failure:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Portails]
+      operationId: reportCourierFailure
+      summary: Déclaration d'échec de livraison par le livreur (droit courier_portal)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Échec enregistré
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /storefront/catalog:
+    get:
+      tags: [Boutique]
+      operationId: getStorefrontCatalog
+      security: []
+      summary: Catalogue public de la boutique (produits publiés uniquement)
+      responses:
+        '200':
+          description: Produits publiés, catégories, marques et avis résumés (projection publique sans coûts ni marges)
+  /storefront/cart/quote:
+    post:
+      tags: [Boutique]
+      operationId: quoteStorefrontCart
+      security: []
+      summary: Devis panier avec frais de livraison par zone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Totaux recalculés côté serveur
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /storefront/auth/register:
+    post:
+      tags: [Boutique]
+      operationId: registerCustomer
+      security: []
+      summary: Création d'un compte client boutique
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Compte créé et session client émise
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Adresse e-mail déjà utilisée
+  /storefront/auth/login:
+    post:
+      tags: [Boutique]
+      operationId: loginCustomer
+      security: []
+      summary: Connexion client boutique
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Session client émise
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /storefront/auth/logout:
+    post:
+      tags: [Boutique]
+      operationId: logoutCustomer
+      security: []
+      summary: Déconnexion client (jeton stateless à supprimer côté client)
+      responses:
+        '200':
+          description: Déconnecté
+  /storefront/auth/me:
+    get:
+      tags: [Boutique]
+      operationId: getCurrentCustomer
+      security:
+        - customerBearerAuth: []
+      summary: Profil du client connecté
+      responses:
+        '200':
+          description: Client authentifié
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /storefront/account/orders:
+    get:
+      tags: [Boutique]
+      operationId: listCustomerOrders
+      security:
+        - customerBearerAuth: []
+      summary: Commandes du client connecté
+      responses:
+        '200':
+          description: Historique de commandes du compte
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /storefront/account/profile:
+    patch:
+      tags: [Boutique]
+      operationId: updateCustomerProfile
+      security:
+        - customerBearerAuth: []
+      summary: Mise à jour du profil client
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Profil mis à jour
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /storefront/account/password:
+    post:
+      tags: [Boutique]
+      operationId: changeCustomerPassword
+      security:
+        - customerBearerAuth: []
+      summary: Changement de mot de passe client
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Mot de passe modifié et nouvelle session émise
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /storefront/account/notifications:
+    get:
+      tags: [Boutique]
+      operationId: listCustomerNotifications
+      security:
+        - customerBearerAuth: []
+      summary: Notifications du client connecté
+      responses:
+        '200':
+          description: Notifications et identifiants déjà lus
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /storefront/account/notifications/read:
+    post:
+      tags: [Boutique]
+      operationId: markCustomerNotificationsRead
+      security:
+        - customerBearerAuth: []
+      summary: Marquage de notifications comme lues
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: État de lecture enregistré
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /storefront/orders:
+    post:
+      tags: [Boutique]
+      operationId: createStorefrontOrder
+      security: []
+      summary: Commande boutique (invité autorisé, compte client facultatif)
+      description: >-
+        Prix et frais recalculés côté serveur. Clé d'idempotence
+        optionnelle pour éviter les doublons de soumission.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Commande créée avec référence de suivi
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          description: Trop de commandes envoyées
+  /storefront/orders/track:
+    post:
+      tags: [Boutique]
+      operationId: trackStorefrontOrder
+      security: []
+      summary: Suivi de commande par référence et téléphone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Statut et jalons de la commande
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          description: Trop de vérifications
+  /storefront/orders/after-sales:
+    post:
+      tags: [Boutique]
+      operationId: createStorefrontAfterSalesRequest
+      security: []
+      summary: Demande de retour ou ouverture de litige (référence et téléphone requis)
+      description: Actions REQUEST_RETURN ou OPEN_DISPUTE, avec état du colis et motif.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Demande SAV enregistrée
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          description: Trop de demandes envoyées
+  /storefront/newsletter:
+    post:
+      tags: [Boutique]
+      operationId: subscribeNewsletter
+      security: []
+      summary: Inscription à la newsletter boutique
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Inscription enregistrée
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /storefront/products/{productId}/reviews:
+    parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Boutique]
+      operationId: listProductReviews
+      security: []
+      summary: Avis publiés d'un produit (jeton client optionnel pour signaler les votes)
+      responses:
+        '200':
+          description: Avis et résumé de notation
+    post:
+      tags: [Boutique]
+      operationId: createProductReview
+      security:
+        - customerBearerAuth: []
+      summary: Publication d'un avis client vérifié
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Avis publié
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /storefront/products/{productId}/reviews/mine:
+    parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      tags: [Boutique]
+      operationId: deleteMyProductReview
+      security:
+        - customerBearerAuth: []
+      summary: Suppression de l'avis du client connecté sur ce produit
+      responses:
+        '200':
+          description: Avis supprimé
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'

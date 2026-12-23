@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { isSupabaseActive, refreshSupabaseBridge } from './server/store.ts';
@@ -14,17 +15,55 @@ import { settingsRouter } from './server/routes/settings.ts';
 import { storefrontRouter } from './server/routes/storefront.ts';
 import { usersRouter } from './server/routes/users.ts';
 import { portalsRouter } from './server/routes/portals.ts';
+import { assertProductionSecrets } from './server/lib/env.ts';
+import helmet from 'helmet';
 
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '5mb' }));
 
-// En-têtes de sécurité HTTP (pas de CORS wildcard sur API authentifiée)
-app.use((_req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  next();
-});
+// En-têtes de sécurité HTTP (pas de CORS wildcard sur API authentifiée).
+// Production : helmet complet + CSP adaptée au SPA (polices Google Fonts,
+// images produits externes/Supabase Storage, API Supabase en connect-src).
+// Développement : CSP désactivée (le client HMR de Vite et les prévisualisations
+// exigent des scripts/websockets non compatibles avec une CSP stricte) —
+// seuls nosniff + Referrer-Policy sont posés, comme avant.
+if (process.env.NODE_ENV === 'production') {
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          baseUri: ["'self'"],
+          fontSrc: ["'self'", 'https:', 'data:'],
+          formAction: ["'self'"],
+          frameAncestors: ["'self'"],
+          imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+          mediaSrc: ["'self'", 'data:', 'blob:', 'https:'],
+          objectSrc: ["'none'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          connectSrc: ["'self'", 'https://*.supabase.co', 'wss://*.supabase.co'],
+          workerSrc: ["'self'", 'blob:'],
+          manifestSrc: ["'self'"],
+          // À activer derrière un terminateur HTTPS (les navigateurs
+          // l'ignorent sur les origines locales non sécurisées).
+          upgradeInsecureRequests: null,
+        },
+      },
+      // COEP bloquerait les images produits externes sans en-têtes CORP/CORS.
+      crossOriginEmbedderPolicy: false,
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+      frameguard: { action: 'sameorigin' },
+    })
+  );
+} else {
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+}
 
 // Routeurs modulaires par domaine métier
 app.use('/api/v1/storefront', storefrontRouter);
@@ -45,6 +84,28 @@ app.use('/uploads', express.static(path.resolve(process.cwd(), 'public/uploads')
   fallthrough: true,
 }));
 
+// Compatibilité des URLs image héritées : les états persistés avant la
+// migration JPG → WebP référencent encore d'anciens fichiers .jpg.
+// Le fichier source porte le même nom en .webp — on le sert directement
+// plutôt que de casser les images des déploiements existants.
+app.use('/src/assets/images', (req, res, next) => {
+  if (!req.path.endsWith('.jpg')) {
+    next();
+    return;
+  }
+  const webpName = `${path.basename(req.path, '.jpg')}.webp`;
+  const candidates = [
+    path.resolve(process.cwd(), 'src/assets/images', webpName),
+    path.resolve(process.cwd(), 'dist/src/assets/images', webpName),
+  ];
+  const found = candidates.find((candidate) => fs.existsSync(candidate));
+  if (!found) {
+    next();
+    return;
+  }
+  res.sendFile(found);
+});
+
 // Gestion centralisée des erreurs API
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Endpoint API introuvable.' });
@@ -59,6 +120,9 @@ function parseCliArg(flag: string): string | undefined {
 }
 
 async function startServer() {
+  // Échoue immédiatement (message explicite) si des secrets de session
+  // obligatoires en production sont absents, au lieu de démarrer en mode dégradé.
+  assertProductionSecrets();
   const isProd = process.env.NODE_ENV === 'production';
   const port = Number(parseCliArg('--port') || (isProd ? process.env.PORT : undefined) || 3000);
   const host = parseCliArg('--host') || '0.0.0.0';

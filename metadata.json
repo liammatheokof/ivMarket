@@ -2,5 +2,5 @@
   "name": "BabiSource",
   "description": "Centre d'opérations et moteur de dropshipping multi-fournisseurs pour la Côte d'Ivoire : gestion des commerçants sans compte, catalogue centralisé, confirmation de disponibilité et comptabilité FCFA.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

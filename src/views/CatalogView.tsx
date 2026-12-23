@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   Plus,
   Search,
@@ -24,7 +24,10 @@ import {
   StockStatusText,
 } from '../components/StatusText.tsx';
 import { WhatsAppModal } from '../components/WhatsAppModal.tsx';
-import { ImportExportModal } from '../components/catalog/ImportExportModal.tsx';
+// Chargé seulement à la première ouverture (chunk séparé du catalogue).
+const ImportExportModal = lazy(() =>
+  import('../components/catalog/ImportExportModal.tsx').then((m) => ({ default: m.ImportExportModal }))
+);
 import { BrandsPanel } from '../components/catalog/BrandsPanel.tsx';
 import { ProductMediaAndVariants } from '../components/catalog/ProductMediaAndVariants.tsx';
 
@@ -1451,13 +1454,17 @@ export function CatalogView({
         )}
       </Modal>
 
-      <ImportExportModal
-        open={importOpen}
-        onClose={() => setImportOpen(false)}
-        data={data}
-        onImported={onRefresh}
-        notify={notify}
-      />
+      {importOpen && (
+        <Suspense fallback={null}>
+          <ImportExportModal
+            open={importOpen}
+            onClose={() => setImportOpen(false)}
+            data={data}
+            onImported={onRefresh}
+            notify={notify}
+          />
+        </Suspense>
+      )}
 
       <WhatsAppModal
         open={!!waContext}

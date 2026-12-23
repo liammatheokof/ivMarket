@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import * as XLSX from 'xlsx';
 import { Download, Upload, FileSpreadsheet, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { formatXOF } from '../../../shared/types.ts';
+import { downloadCsv, downloadXlsx, parseCsv, rowsToRecords, type SpreadsheetRow } from '../../lib/spreadsheet.ts';
 import { api, type BootstrapPayload } from '../../lib/api.ts';
 import { Modal } from '../ModalDrawer.tsx';
 
@@ -54,7 +54,7 @@ export function ImportExportModal({
     errors: string[];
   } | null>(null);
 
-  const exportProducts = (format: 'xlsx' | 'csv') => {
+  const exportProducts = async (format: 'xlsx' | 'csv') => {
     const rows = data.products.map((p) => {
       const cat = data.categories.find((c) => c.id === p.categoryId);
       const bestOffer = [...data.offers.filter((o) => o.productId === p.id)].sort(
@@ -76,18 +76,19 @@ export function ImportExportModal({
         Priorite: bestOffer?.priority ?? '',
       };
     });
-    const ws = XLSX.utils.json_to_sheet(rows);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Produits');
-    if (format === 'xlsx') {
-      XLSX.writeFile(wb, 'babisource-produits.xlsx');
-    } else {
-      XLSX.writeFile(wb, 'babisource-produits.csv', { bookType: 'csv' });
+    try {
+      if (format === 'xlsx') {
+        await downloadXlsx(rows, 'Produits', 'babisource-produits.xlsx');
+      } else {
+        downloadCsv(rows, 'babisource-produits.csv');
+      }
+      notify('success', `Export produits (${format.toUpperCase()}) téléchargé.`);
+    } catch (err) {
+      notify('error', `Échec de l'export produits : ${(err as Error).message}`);
     }
-    notify('success', `Export produits (${format.toUpperCase()}) téléchargé.`);
   };
 
-  const exportOffers = (format: 'xlsx' | 'csv') => {
+  const exportOffers = async (format: 'xlsx' | 'csv') => {
     const rows = data.offers.map((o) => {
       const prod = data.products.find((p) => p.id === o.productId);
       const sup = data.suppliers.find((s) => s.id === o.supplierId);
@@ -106,14 +107,19 @@ export function ImportExportModal({
         DerniereVerification: o.lastStockCheckAt,
       };
     });
-    const ws = XLSX.utils.json_to_sheet(rows);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Stocks');
-    XLSX.writeFile(wb, `babisource-stocks-offres.${format}`, format === 'csv' ? { bookType: 'csv' } : undefined);
-    notify('success', `Export stocks & offres (${format.toUpperCase()}) téléchargé.`);
+    try {
+      if (format === 'xlsx') {
+        await downloadXlsx(rows, 'Stocks', 'babisource-stocks-offres.xlsx');
+      } else {
+        downloadCsv(rows, 'babisource-stocks-offres.csv');
+      }
+      notify('success', `Export stocks & offres (${format.toUpperCase()}) téléchargé.`);
+    } catch (err) {
+      notify('error', `Échec de l'export stocks : ${(err as Error).message}`);
+    }
   };
 
-  const downloadTemplate = () => {
+  const downloadTemplate = async () => {
     const sample = [
       {
         SKU: 'ACC-099',
@@ -130,10 +136,11 @@ export function ImportExportModal({
         Priorite: 1,
       },
     ];
-    const ws = XLSX.utils.json_to_sheet(sample);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Modele_Import');
-    XLSX.writeFile(wb, 'babisource-modele-import.xlsx');
+    try {
+      await downloadXlsx(sample, 'Modele_Import', 'babisource-modele-import.xlsx');
+    } catch (err) {
+      notify('error', `Échec du téléchargement du modèle : ${(err as Error).message}`);
+    }
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -142,10 +149,16 @@ export function ImportExportModal({
     setResult(null);
     setFileName(file.name);
     try {
-      const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: 'array' });
-      const sheet = wb.Sheets[wb.SheetNames[0]];
-      const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
+      const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
+      let rawRows: SpreadsheetRow[];
+      if (extension === 'csv') {
+        rawRows = parseCsv(await file.text());
+      } else if (extension === 'xlsx') {
+        const { readSheet } = await import('read-excel-file/universal-single-thread');
+        rawRows = rowsToRecords(await readSheet(file));
+      } else {
+        throw new Error('Format non pris en charge : utilisez un fichier .xlsx ou .csv (les anciens .xls ne sont plus lus).');
+      }
       const mapped: ParsedImportRow[] = rawRows
         .map((r) => {
           const get = (...keys: string[]) => {
@@ -237,14 +250,14 @@ export function ImportExportModal({
               <div className="flex gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => exportProducts('xlsx')}
+                  onClick={() => void exportProducts('xlsx')}
                   className="px-2.5 py-1.5 rounded border border-teal-700 text-teal-800 bg-teal-50/40 text-[11px] font-medium hover:bg-teal-50"
                 >
                   Excel
                 </button>
                 <button
                   type="button"
-                  onClick={() => exportProducts('csv')}
+                  onClick={() => void exportProducts('csv')}
                   className="px-2.5 py-1.5 rounded border border-slate-300 text-slate-700 bg-white text-[11px] font-medium hover:bg-slate-50"
                 >
                   CSV
@@ -260,14 +273,14 @@ export function ImportExportModal({
               <div className="flex gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => exportOffers('xlsx')}
+                  onClick={() => void exportOffers('xlsx')}
                   className="px-2.5 py-1.5 rounded border border-teal-700 text-teal-800 bg-teal-50/40 text-[11px] font-medium hover:bg-teal-50"
                 >
                   Excel
                 </button>
                 <button
                   type="button"
-                  onClick={() => exportOffers('csv')}
+                  onClick={() => void exportOffers('csv')}
                   className="px-2.5 py-1.5 rounded border border-slate-300 text-slate-700 bg-white text-[11px] font-medium hover:bg-slate-50"
                 >
                   CSV
@@ -286,7 +299,7 @@ export function ImportExportModal({
             </div>
             <button
               type="button"
-              onClick={downloadTemplate}
+              onClick={() => void downloadTemplate()}
               className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 hover:text-teal-800"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -307,10 +320,10 @@ export function ImportExportModal({
               </select>
             </label>
             <label className="block text-xs font-medium text-slate-700">
-              Fichier source (.xlsx, .xls, .csv)
+              Fichier source (.xlsx, .csv)
               <input
                 type="file"
-                accept=".xlsx,.xls,.csv"
+                accept=".xlsx,.csv"
                 onChange={handleFileChange}
                 className="mt-1 w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border file:border-slate-300 file:text-xs file:font-medium file:bg-white file:text-slate-700 hover:file:bg-slate-50"
               />
