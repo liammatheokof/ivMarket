@@ -473,3 +473,35 @@ Inventaire croisé : toutes les variables lues dans le code (`process.env.*`) so
 **Commandes de validation finale :** `npm run lint && npm test && npm run build && npm audit`.
 
 **Reste à l'hébergeur (hors dépôt) :** HTTPS + reverse proxy (Brotli), sauvegardes Supabase + PITR, secrets de production, premier compte SUPER_ADMIN Supabase, vérifier `supabaseActive: true` après branchement réseau.
+
+---
+
+## Addendum — Accès back-office `/webmaster` (users & mots de passe), 23/12/2026
+
+### ✅ URL back-office
+
+L'URL du back-office est déjà **`/webmaster`** (surface admin isolée de la boutique `/`) : détection dans `src/App.tsx:readInitialSurface()` (`/webmaster`, `/webmaster/*`, plus les portails `/fournisseur`, `/livreur`). **Ajout** : lien discret « Espace équipe » dans le pied de page boutique (`StorefrontFooter`) pointant vers `/webmaster` — l'accès effectif reste contrôlé par l'authentification (l'écran `/webmaster` affiche le `AuthGate` sans session).
+
+### 🔐 Gestion des accès (users & mots de passe) — 3 modes cumulables
+
+**Mode 1 — Admin local (démarrage, sans Supabase)**
+1. Premier accès à `/webmaster` → écran « Configuration initiale » : email + nom + mot de passe (≥ 8 car.).
+2. `POST /auth/setup-admin` crée le SUPER_ADMIN dans `data/auth.json` — hash **scrypt + salt**, comparaison `timingSafeEqual`. Le formulaire se verrouille après création (`claimFirstAdmin`).
+3. Connexions suivantes : `POST /auth/login` (email + mot de passe), anti-brute-force 10 tent./5 min/IP, token HMAC `bs1.` TTL 12 h en mémoire JS (jamais localStorage).
+4. Variante : `ADMIN_PASSCODE` dans `.env` donne un accès par mot de passe unique (à réserver au démarrage/temporaire).
+
+**Mode 2 — Comptes staff locaux (RBAC complet)**
+- Dans `/webmaster → Paramètres → Utilisateurs & RBAC`, le SUPER_ADMIN crée des comptes pour chaque rôle (`ADMIN`, `CATALOG_MANAGER`, `ORDER_OPERATOR`, `FINANCE_MANAGER`, `LOGISTICS_MANAGER`, `CUSTOMER_SUPPORT`, et comptes portails `SUPPLIER`/`COURIER` rattachés à un fournisseur/livreur).
+- Stockés dans `data/staff_users.json` (scrypt + salt), mot de passe saisi une fois à la création et communiqué de façon sécurisée à l'agent.
+- Chaque rôle n'a accès qu'à ses permissions (`hasPermission`, matrice dans `shared/types.ts`) ; les portails sont isolés (403 sur le bootstrap back-office).
+
+**Mode 3 — Supabase Auth (recommandé en production)**
+- Une fois les migrations 001→005 appliquées et les variables Supabase configurées, l'onglet **Supabase Auth** apparaît dans le `AuthGate`.
+- Créer l'utilisateur dans Supabase Auth, puis dans la table `user_roles` lui attribuer un rôle ; le pont serveur (`server/middleware/auth.ts`) vérifie le JWT et lit le rôle (priorité SUPER_ADMIN → … → COURIER).
+- RLS PostgreSQL applique les mêmes règles côté base — double barrière.
+
+**Recommandation production** : Mode 3 (Supabase Auth) + désactiver `ADMIN_PASSCODE` ; garder le Mode 1 uniquement comme secours documenté. Les secrets (`data/auth.json`, `staff_users.json`) sont hors Git.
+
+### ✅ Vérifications
+
+`npm run lint` ✅ · `npm test` **31/31** ✅ · `npm run build` ✅.

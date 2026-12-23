@@ -143,6 +143,14 @@ export function StorefrontFooter({
           <span className="text-neutral-400">
             Livraison à domicile sur Abidjan · Paiement sécurisé & espèces
           </span>
+          {/* Accès back-office : lien discret, session/RBAC exigés côté serveur */}
+          <a
+            href="/webmaster"
+            className="text-neutral-600 hover:text-neutral-400 transition-colors"
+            aria-label="Accès back-office (personnel autorisé uniquement)"
+          >
+            Espace équipe
+          </a>
         </div>
       </div>
     </footer>
