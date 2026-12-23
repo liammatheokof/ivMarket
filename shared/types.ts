@@ -9,7 +9,9 @@ export type RoleCode =
   | 'LOGISTICS_MANAGER'
   | 'CUSTOMER_SUPPORT'
   | 'SUPPLIER'
-  | 'COURIER';
+  | 'COURIER'
+  | 'USER'
+  | 'MP';
 
 export type SupplierOperatingMode = 'MANUAL' | 'WHATSAPP_ASSISTED' | 'DIGITAL_PORTAL';
 
@@ -693,6 +695,8 @@ export const ROLE_LABELS: Record<RoleCode, string> = {
   CUSTOMER_SUPPORT: 'Service Client',
   SUPPLIER: 'Portail Fournisseur',
   COURIER: 'Portail Livreur',
+  USER: "Utilisateur",
+  MP: "Partenaire Marché",
 };
 
 export const ROLE_PERMISSIONS: Record<RoleCode, string[]> = {
@@ -705,6 +709,8 @@ export const ROLE_PERMISSIONS: Record<RoleCode, string[]> = {
   CUSTOMER_SUPPORT: ['catalog:read', 'orders:read', 'logistics:read', 'aftersales'],
   SUPPLIER: ['supplier_portal'],
   COURIER: ['courier_portal'],
+  USER: ['catalog:read', 'orders:read', 'profile:read'],
+  MP: ['suppliers:read', 'catalog:read', 'orders:read', 'inventory'],
 };
 
 export function hasPermission(role: RoleCode, needed: string): boolean {

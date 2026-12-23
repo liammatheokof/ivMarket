@@ -160,7 +160,7 @@ export function UsersRbacPanel({
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               Authentification réelle par mot de passe haché (scrypt) et rôles RBAC appliqués côté serveur.
-              {supabaseUsersLoaded ? ' Comptes Supabase Auth inclus.' : ''}
+              {supabaseUsersLoaded ? ' Comptes connexion email inclus.' : ''}
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -405,7 +405,7 @@ export function UsersRbacPanel({
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span className="text-xs text-slate-600">
                           {u.authSource === 'supabase'
-                            ? 'Supabase Auth'
+                            ? 'Connexion email'
                             : u.isPrimaryAdmin
                               ? 'Principal (local)'
                               : 'Opérateur local'}
@@ -472,7 +472,7 @@ export function UsersRbacPanel({
                           <span className="text-[11px] text-slate-400">
                             {u.isPrimaryAdmin
                               ? 'Protégé'
-                              : 'Géré dans Supabase user_roles'}
+                              : 'Géré via connexion email'}
                           </span>
                         )}
                       </td>
@@ -493,7 +493,7 @@ export function UsersRbacPanel({
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             Session vérifiée : <strong>{currentUser?.email || '—'}</strong> (
-            {currentUser?.authSource === 'supabase' ? 'Supabase Auth' : 'Admin local scrypt'}).
+            {currentUser?.authSource === 'supabase' ? 'Connexion email' : 'Admin local scrypt'}).
             Contrairement aux comptes réels ci-dessus, ce sélecteur permet uniquement au Super Admin de simuler un rôle inférieur dans l’interface.
           </p>
         </div>

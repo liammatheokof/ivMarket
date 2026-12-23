@@ -39,14 +39,14 @@ export function AuthGate({
         onAuthenticated(res.user);
       } else {
         if (!supabaseBrowser) {
-          throw new Error('Client Supabase non configuré.');
+          throw new Error('Service de connexion non configuré.');
         }
         const { data, error: sbErr } = await supabaseBrowser.auth.signInWithPassword({
           email,
           password,
         });
         if (sbErr || !data.session?.access_token) {
-          throw new Error(sbErr?.message || 'Identifiants Supabase invalides.');
+          throw new Error(sbErr?.message || 'Identifiants incorrects.');
         }
         setApiToken(data.session.access_token);
         const me = await api.authMe();
@@ -97,7 +97,7 @@ export function AuthGate({
                       : 'border-transparent text-slate-500 hover:text-slate-700'
                   }`}
                 >
-                  Supabase Auth
+                  Connexion email
                 </button>
               )}
               {status.localAdminConfigured && (
@@ -200,8 +200,8 @@ export function AuthGate({
           {!status.supabaseAuthReady && (
             <p className="text-[11px] text-slate-500 leading-relaxed">
               Une fois les scripts SQL <span className="font-mono">001</span> et{' '}
-              <span className="font-mono">002_auth_rbac_rls.sql</span> exécutés dans Supabase, la connexion{' '}
-              <strong>Supabase Auth</strong> apparaîtra automatiquement ici.
+              <span className="font-mono">002_auth_rbac_rls.sql</span> en ligne, la connexion{' '}
+              <strong>Connexion email</strong> apparaîtra automatiquement ici.
             </p>
           )}
         </div>

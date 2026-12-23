@@ -60,6 +60,7 @@ export function CatalogView({
   const [bulkTargetCat, setBulkTargetCat] = useState<string>('');
   const [bulkTargetBrand, setBulkTargetBrand] = useState<string>('');
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [stockFilter, setStockFilter] = useState<'ALL' | 'OUT_OF_STOCK' | 'LOW_STOCK' | 'STALE'>('ALL');
 
   // Détection de doublons temps réel
   const [duplicates, setDuplicates] = useState<DuplicateMatch[]>([]);
@@ -702,6 +703,27 @@ export function CatalogView({
                 Distinction stricte entre quantité déclarée, quantité vérifiée et quantité réservée par commande confirmée.
               </p>
             </div>
+            <div className="px-5 py-2.5 border-b border-slate-200 flex flex-wrap gap-1.5">
+              {[
+                { id: 'ALL', label: 'Tous' },
+                { id: 'OUT_OF_STOCK', label: 'Ruptures' },
+                { id: 'LOW_STOCK', label: 'Stock faible' },
+                { id: 'STALE', label: 'Expirés / à confirmer' },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setStockFilter(f.id as typeof stockFilter)}
+                  className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                    stockFilter === f.id
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -725,7 +747,15 @@ export function CatalogView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {data.offers.map((offer) => {
+                  {data.offers
+                  .filter((o) => {
+                    if (stockFilter === 'ALL') return true;
+                    if (stockFilter === 'OUT_OF_STOCK') return o.stockStatus === 'OUT_OF_STOCK';
+                    if (stockFilter === 'LOW_STOCK') return o.stockStatus === 'LOW_STOCK';
+                    if (stockFilter === 'STALE') return o.isStale || o.stockStatus === 'TO_CONFIRM';
+                    return true;
+                  })
+                  .map((offer) => {
                     const prod = data.products.find((p) => p.id === offer.productId);
                     const sup = data.suppliers.find((s) => s.id === offer.supplierId);
                     const isChecked = selectedOfferIds.includes(offer.id);

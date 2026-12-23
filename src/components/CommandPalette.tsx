@@ -58,7 +58,7 @@ export function CommandPalette({
       { key: 'orders', title: 'Commandes', subtitle: 'File opérationnelle et attributions', icon: ShoppingCart },
       { key: 'logistics', title: 'Logistique Abidjan', subtitle: 'Livreurs et zones de livraison', icon: Truck },
       { key: 'finance', title: 'Comptabilité FCFA', subtitle: 'Encaissements COD, règlements, grand livre', icon: Wallet },
-      { key: 'settings', title: 'Paramètres, utilisateurs & audit', subtitle: 'Rôles RBAC, Supabase et journaux', icon: Settings },
+      { key: 'settings', title: 'Paramètres, utilisateurs & audit', subtitle: 'Rôles RBAC et journaux', icon: Settings },
     ];
 
     for (const n of navShortcuts) {

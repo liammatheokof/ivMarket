@@ -210,10 +210,31 @@ export default function App() {
   }
 
   if (bootingAuth) {
+    // On the admin surface (/webmaster) without auth: show AuthGate instead of loading message
+    if (surface === 'admin' && !user) {
+      return (
+        <MotionConfig reducedMotion="user">
+          <div className="relative">
+            <AuthGate status={{ supabaseAuthReady: false, localAdminConfigured: false, needsInitialSetup: true, envPasscodeActive: false, localAdminEmailHint: '' } as any} onAuthenticated={(authUser) => setUser(authUser)} />
+          </div>
+        </MotionConfig>
+      );
+    }
     return (
       <div className="min-h-screen bg-[#F6F7F8] flex items-center justify-center p-4">
         <p className="text-sm text-slate-500">Vérification de la session sécurisée...</p>
       </div>
+    );
+  }
+
+  // Show AuthGate as fallback when on admin surface without user and without authStatus check
+  if (surface === 'admin' && !user && !authStatus) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <div className="relative">
+          <AuthGate status={{ supabaseAuthReady: false, localAdminConfigured: false, needsInitialSetup: true, envPasscodeActive: false, localAdminEmailHint: '' } as any} onAuthenticated={(authUser) => setUser(authUser)} />
+        </div>
+      </MotionConfig>
     );
   }
 

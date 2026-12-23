@@ -83,7 +83,7 @@ export function SettingsView({
       notify(
         'success',
         file === '001'
-          ? 'Migration 001 copiée. Exécutez-la en premier dans Supabase > SQL Editor.'
+          ? 'Migration 001 copiée. Exécutez-la en premier dans l\'éditeur SQL.'
           : file === '002'
             ? 'Migration 002 (RBAC + RLS strict) copiée. Exécutez-la après la migration 001.'
             : file === '003'
@@ -162,7 +162,7 @@ export function SettingsView({
     { id: 'USERS', label: 'Utilisateurs & rôles', icon: Users },
     {
       id: 'SUPABASE',
-      label: 'Base Supabase',
+      label: 'Base de connexion',
       icon: Database,
       badge: sbInfo ? `${sbInfo.tablesFound}/${sbInfo.tablesExpected}` : undefined,
     },
@@ -446,7 +446,7 @@ export function SettingsView({
         />
       )}
 
-      {/* Onglet Base Supabase */}
+      {/* Onglet connexion */}
       {activeTab === 'SUPABASE' && (
         <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -454,10 +454,10 @@ export function SettingsView({
               <Database className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Base de données Supabase PostgreSQL
+                  Base de données PostgreSQL
                 </h2>
                 <p className="text-xs text-slate-600 mt-0.5">
-                  {sbInfo ? sbInfo.message : 'Vérification du schéma Supabase...'}
+                  {sbInfo ? sbInfo.message : 'Vérification du schéma...'}
                   {sbInfo?.url ? ` · ${sbInfo.url}` : ''}
                 </p>
               </div>
@@ -481,7 +481,7 @@ export function SettingsView({
             <span className="font-mono text-slate-700">003</span>,{' '}
             <span className="font-mono text-slate-700">004</span>, puis{' '}
             <span className="font-mono text-slate-700">005_portals_rls_isolation.sql</span>{' '}
-            dans votre éditeur SQL Supabase, puis cliquez sur « Vérifier la connexion ».
+            dans votre éditeur SQL, puis cliquez sur « Vérifier la connexion ».
           </p>
 
           <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -560,7 +560,7 @@ export function SettingsView({
               onClick={() => handleSyncSupabase(true)}
               className="px-3 py-2 rounded-md bg-teal-700 text-white text-xs font-medium hover:bg-teal-800 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
             >
-              Initialiser Supabase (données Abidjan)
+              Initialiser la base (données Abidjan)
             </button>
           </div>
         </div>

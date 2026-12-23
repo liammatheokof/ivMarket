@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import {
   LayoutDashboard,
   Store,
@@ -19,6 +20,7 @@ import { ROLE_LABELS } from '../../shared/types.ts';
 import type { AuthUser, BootstrapPayload } from '../lib/api.ts';
 import { CommandPalette } from './CommandPalette.tsx';
 import { AlertsPopover } from './AlertsPopover.tsx';
+import { buttonHover, buttonTap, navItemHover } from '../lib/animations.ts';
 
 export type NavKey = 'dashboard' | 'suppliers' | 'catalog' | 'orders' | 'logistics' | 'finance' | 'settings';
 
@@ -73,9 +75,8 @@ export function AppShell({
   return (
     <div className="min-h-screen flex bg-[#F6F7F8] text-[#0F172A]">
       <aside
-        className={`hidden md:flex flex-col bg-[#0F172A] text-slate-200 border-r border-slate-800 shrink-0 transition-[width] duration-200 ${
-          sidebarCollapsed ? 'w-16' : 'w-60'
-        }`}
+        className={`hidden md:flex flex-col bg-[#0F172A] text-slate-200 border-r border-slate-800 shrink-0 transition-[width] duration-200 ${sidebarCollapsed ? 'w-16' : 'w-60'
+          }`}
       >
         <div className="h-14 px-4 flex items-center justify-between border-b border-slate-800">
           {!sidebarCollapsed && (
@@ -83,14 +84,16 @@ export function AppShell({
               BabiSource
             </span>
           )}
-          <button
+          <motion.button
             type="button"
             onClick={() => setSidebarCollapsed((v) => !v)}
-            className="p-1.5 rounded text-slate-400 hover:text-white hover:bg-slate-800"
+            className="p-1.5 rounded text-slate-400 hover:text-white"
             aria-label={sidebarCollapsed ? 'Déplier le menu' : 'Réduire le menu'}
+            whileHover={{ scale: 1.1, backgroundColor: 'rgba(30, 41, 59, 1)' }}
+            whileTap={{ scale: 0.95 }}
           >
             {sidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
-          </button>
+          </motion.button>
         </div>
 
         <nav className="flex-1 py-4 px-2 space-y-1">
@@ -104,23 +107,24 @@ export function AppShell({
                   ? data.metrics.staleOffersCount
                   : 0;
             return (
-              <button
+              <motion.button
                 key={item.key}
                 type="button"
                 onClick={() => handleNav(item.key)}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
-                  active
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium whitespace-nowrap ${active
                     ? 'bg-teal-700/20 text-white'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
-                }`}
+                    : 'text-slate-400 hover:text-white'
+                  }`}
                 title={sidebarCollapsed ? item.label : undefined}
+                whileHover={!active ? navItemHover : undefined}
+                whileTap={{ scale: 0.98 }}
               >
                 <Icon className="w-4 h-4 shrink-0" />
                 {!sidebarCollapsed && <span className="flex-1 text-left truncate">{item.label}</span>}
                 {!sidebarCollapsed && badgeCount > 0 && (
                   <span className="font-mono text-xs text-amber-300 font-semibold">{badgeCount}</span>
                 )}
-              </button>
+              </motion.button>
             );
           })}
         </nav>
@@ -132,85 +136,112 @@ export function AppShell({
               <p className="mt-0.5 truncate">{ROLE_LABELS[user.effectiveRole]}</p>
             </div>
           )}
-          <button
+          <motion.button
             type="button"
             onClick={onOpenStorefront}
-            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-xs text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
+            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-xs text-slate-300 hover:text-white"
             title="Voir la boutique publique"
+            whileHover={{ backgroundColor: 'rgba(30, 41, 59, 1)', x: 2 }}
+            whileTap={{ scale: 0.98 }}
           >
             <ExternalLink className="w-4 h-4 shrink-0" />
             {!sidebarCollapsed && <span>Boutique publique</span>}
-          </button>
-          <button
+          </motion.button>
+          <motion.button
             type="button"
             onClick={onLogout}
-            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-xs text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
+            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-xs text-slate-300 hover:text-white"
             title="Se déconnecter"
+            whileHover={{ backgroundColor: 'rgba(30, 41, 59, 1)', x: 2 }}
+            whileTap={{ scale: 0.98 }}
           >
             <LogOut className="w-4 h-4 shrink-0" />
             {!sidebarCollapsed && <span>Déconnexion</span>}
-          </button>
+          </motion.button>
         </div>
       </aside>
 
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 md:hidden flex bg-slate-900/50" onClick={() => setMobileMenuOpen(false)}>
-          <aside className="w-64 bg-[#0F172A] text-slate-200 h-full flex flex-col" onClick={(e) => e.stopPropagation()}>
-            <div className="h-14 px-4 flex items-center justify-between border-b border-slate-800">
-              <span className="font-display font-bold text-base text-white">BabiSource</span>
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-white"
-                aria-label="Fermer le menu"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <nav className="flex-1 py-4 px-2 space-y-1">
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const active = activeNav === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => handleNav(item.key)}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium ${
-                      active ? 'bg-teal-700/20 text-white' : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-            <div className="p-3 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={onLogout}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-xs text-slate-300 hover:bg-slate-800"
-              >
-                <LogOut className="w-4 h-4" />
-                <span>Déconnexion</span>
-              </button>
-            </div>
-          </aside>
-        </div>
-      )}
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <motion.div
+            className="fixed inset-0 z-50 md:hidden flex bg-slate-900/50"
+            onClick={() => setMobileMenuOpen(false)}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+          >
+            <motion.aside
+              className="w-64 bg-[#0F172A] text-slate-200 h-full flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+              initial={{ x: -280 }}
+              animate={{ x: 0 }}
+              exit={{ x: -280 }}
+              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+            >
+              <div className="h-14 px-4 flex items-center justify-between border-b border-slate-800">
+                <span className="font-display font-bold text-base text-white">BabiSource</span>
+                <motion.button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="p-1.5 text-slate-400 hover:text-white"
+                  aria-label="Fermer le menu"
+                  whileHover={{ scale: 1.1 }}
+                  whileTap={{ scale: 0.9 }}
+                >
+                  <X className="w-4 h-4" />
+                </motion.button>
+              </div>
+              <nav className="flex-1 py-4 px-2 space-y-1">
+                {NAV_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeNav === item.key;
+                  return (
+                    <motion.button
+                      key={item.key}
+                      type="button"
+                      onClick={() => handleNav(item.key)}
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium ${active ? 'bg-teal-700/20 text-white' : 'text-slate-400 hover:text-white'
+                        }`}
+                      whileHover={!active ? navItemHover : undefined}
+                      whileTap={{ scale: 0.98 }}
+                    >
+                      <Icon className="w-4 h-4" />
+                      <span>{item.label}</span>
+                    </motion.button>
+                  );
+                })}
+              </nav>
+              <div className="p-3 border-t border-slate-800">
+                <motion.button
+                  type="button"
+                  onClick={onLogout}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-xs text-slate-300 hover:text-white"
+                  whileHover={{ backgroundColor: 'rgba(30, 41, 59, 1)' }}
+                  whileTap={{ scale: 0.98 }}
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Déconnexion</span>
+                </motion.button>
+              </div>
+            </motion.aside>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <div className="flex-1 flex flex-col min-w-0">
         <header className="h-14 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <button
+            <motion.button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               className="md:hidden p-1.5 rounded text-slate-600 hover:bg-slate-100"
               aria-label="Ouvrir le menu"
+              whileHover={{ scale: 1.1, backgroundColor: 'rgba(248, 250, 252, 1)' }}
+              whileTap={{ scale: 0.9 }}
             >
               <Menu className="w-5 h-5" />
-            </button>
+            </motion.button>
             <div className="flex items-center gap-2 text-sm min-w-0">
               <span className="text-slate-400 whitespace-nowrap hidden sm:inline">Back-office</span>
               <span className="text-slate-300 hidden sm:inline">/</span>
@@ -219,30 +250,34 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-            <button
+            <motion.button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs text-slate-500 transition-colors"
+              className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs text-slate-500"
               aria-label="Recherche globale (Cmd+K)"
               title="Recherche globale (Cmd/Ctrl + K)"
+              whileHover={{ scale: 1.03, backgroundColor: 'rgba(248, 250, 252, 1)', boxShadow: '0 4px 12px -4px rgba(0,0,0,0.1)' }}
+              whileTap={{ scale: 0.97 }}
             >
               <Search className="w-3.5 h-3.5" />
               <span className="hidden lg:inline">Rechercher...</span>
               <kbd className="hidden md:inline-block px-1 py-0.5 text-[10px] font-mono text-slate-500 bg-white border border-slate-200 rounded">
                 ⌘K
               </kbd>
-            </button>
+            </motion.button>
             <AlertsPopover data={data} onNavigate={handleNav} />
             <span className="hidden xl:inline text-xs text-slate-500 whitespace-nowrap">
               {user.email} · <strong className="text-slate-800">{ROLE_LABELS[user.effectiveRole]}</strong>
             </span>
-            <button
+            <motion.button
               type="button"
               onClick={() => handleNav('orders', 'PENDING')}
-              className="hidden sm:inline-flex px-3.5 py-1.5 rounded-md bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 whitespace-nowrap shrink-0"
+              className="hidden sm:inline-flex px-3.5 py-1.5 rounded-md bg-slate-900 text-white text-xs font-medium whitespace-nowrap shrink-0"
+              whileHover={buttonHover}
+              whileTap={buttonTap}
             >
               File de commandes
-            </button>
+            </motion.button>
           </div>
         </header>
 

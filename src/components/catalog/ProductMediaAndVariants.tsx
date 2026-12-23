@@ -55,7 +55,7 @@ export function ProductMediaAndVariants({
       notify(
         'success',
         `Visuel enregistré (${preview.formatLabel} ${Math.round(res.sizeBytes / 1024)} Ko · ${
-          res.storageProvider === 'supabase' ? 'Supabase Storage' : 'stockage local'
+          res.storageProvider === 'supabase' ? 'Stockage en ligne' : 'stockage local'
         }).`
       );
       setPreview(null);
@@ -118,7 +118,7 @@ export function ProductMediaAndVariants({
               Média autorisé & compression WebP / AVIF
             </h3>
             <p className="text-[11px] text-slate-500">
-              Redimensionnement max 1200px, upload vers Supabase Storage (bucket <span className="font-mono">product-media</span>).
+              Redimensionnement max 1200px, upload vers Stockage en ligne (bucket <span className="font-mono">product-media</span>).
             </p>
           </div>
           <select

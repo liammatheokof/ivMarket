@@ -8,7 +8,8 @@ import {
   Tooltip,
   CartesianGrid,
 } from 'recharts';
-import { ArrowRight, RefreshCw } from 'lucide-react';
+import { ArrowRight, RefreshCw, Eye } from 'lucide-react';
+import { motion } from 'motion/react';
 import { formatDateTime, formatXOF, type DashboardMetrics } from '../../shared/types.ts';
 import { api, type BootstrapPayload } from '../lib/api.ts';
 
@@ -59,24 +60,32 @@ export function DashboardView({
       label: 'Commandes à attribuer',
       count: metrics.subOrdersAwaitingAttribution,
       tone: metrics.subOrdersAwaitingAttribution > 0 ? 'text-amber-700' : 'text-slate-500',
+      accent: metrics.subOrdersAwaitingAttribution > 0 ? 'border-amber-200 bg-amber-50/60' : 'border-slate-200 bg-white',
+      urgent: false,
       action: () => onNavigate('orders', 'PENDING'),
     },
     {
       label: 'Confirmations fournisseur attendues',
       count: metrics.subOrdersAwaitingSupplier,
       tone: metrics.subOrdersAwaitingSupplier > 0 ? 'text-amber-700' : 'text-slate-500',
+      accent: metrics.subOrdersAwaitingSupplier > 0 ? 'border-amber-200 bg-amber-50/60' : 'border-slate-200 bg-white',
+      urgent: false,
       action: () => onNavigate('orders', 'AWAITING_SUPPLIER_CONFIRMATION'),
     },
     {
       label: 'Ruptures à basculer',
       count: metrics.subOrdersRejectedNeedingFailover,
       tone: metrics.subOrdersRejectedNeedingFailover > 0 ? 'text-red-700' : 'text-slate-500',
+      accent: metrics.subOrdersRejectedNeedingFailover > 0 ? 'border-red-200 bg-red-50/60' : 'border-slate-200 bg-white',
+      urgent: true,
       action: () => onNavigate('orders', 'SUPPLIER_REJECTED'),
     },
     {
       label: 'Stocks obsolètes ou à confirmer',
       count: metrics.staleOffersCount,
       tone: metrics.staleOffersCount > 0 ? 'text-amber-700' : 'text-slate-500',
+      accent: metrics.staleOffersCount > 0 ? 'border-amber-200 bg-amber-50/60' : 'border-slate-200 bg-white',
+      urgent: false,
       action: () => onNavigate('catalog', 'STOCKS'),
     },
   ];
@@ -184,22 +193,40 @@ export function DashboardView({
       </div>
 
       {/* Bandeau d'actions prioritaires */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 bg-white border border-slate-200 rounded-lg divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
-        {priorityActions.map((item) => (
-          <button
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {priorityActions.map((item, i) => (
+          <motion.div
             key={item.label}
-            type="button"
-            onClick={item.action}
-            className="flex flex-col items-start justify-between p-4 text-left hover:bg-slate-50 transition-colors group"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, delay: i * 0.06, ease: 'easeOut' }}
+            className={`rounded-lg border p-4 flex flex-col justify-between hover:shadow-md transition-shadow ${item.accent}`}
           >
-            <span className="text-xs text-slate-500">{item.label}</span>
-            <div className="mt-2 w-full flex items-center justify-between">
-              <span className={`font-mono font-tabular text-2xl font-semibold ${item.tone}`}>
-                {item.count}
-              </span>
-              <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all" />
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-xs text-slate-600 font-medium">{item.label}</span>
+              {item.urgent && item.count > 0 && (
+                <span className="inline-block w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+              )}
             </div>
-          </button>
+            <div className="mt-3 flex items-end justify-between">
+              <motion.span
+                key={item.count}
+                initial={{ opacity: 0, scale: 0.6 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ type: 'spring', stiffness: 300, damping: 18 }}
+                className={`font-mono font-tabular text-3xl font-bold ${item.tone}`}
+              >
+                {item.count}
+              </motion.span>
+              <button
+                type="button"
+                onClick={item.action}
+                className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:text-teal-800"
+              >
+                <Eye className="w-3.5 h-3.5" /> Voir détails
+              </button>
+            </div>
+          </motion.div>
         ))}
       </div>
 
