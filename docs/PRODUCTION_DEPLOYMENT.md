@@ -1,5 +1,9 @@
 # Guide de mise en production — BabiSource
 
+> Ce guide est la référence déploiement. Voir aussi : [README](../README.md),
+> [ARCHITECTURE](ARCHITECTURE.md), [DATABASE](DATABASE.md), [API](API.md),
+> [SECURITY](SECURITY.md), [TESTING](TESTING.md).
+
 ## 1. Architecture cible
 - **Frontend**: React 19 + Vite 8 + Tailwind CSS v4 (compilé dans `/dist`).
 - **Backend API**: Express (`server.ts`, port `3000` en dev, `PORT` en prod), `x-powered-by` désactivé, en-têtes `nosniff` et `Referrer-Policy`.
@@ -34,6 +38,9 @@ Configurer côté serveur (ne jamais commiter de secrets) :
 - `VITE_SUPABASE_URL=https://<project>.supabase.co`
 - `VITE_SUPABASE_PUBLISHABLE_KEY=<clé publique publishable>`
 - `SUPABASE_SERVICE_ROLE_KEY=<clé secrète serveur uniquement>`
+- `PAYMENTS_SANDBOX=true` + `SANDBOX_WEBHOOK_SECRET=<secret>` — Adaptateur Sandbox : aucune vraie transaction en démo ; webhook signé HMAC et idempotent.
+- `SWEEP_STALE_INTERVAL_MS` (optionnel, défaut 24 h) — Intervalle du scheduler interne de péremption des stocks.
+- `LOG_REQUESTS=0` (optionnel) — Désactive le logging JSON des requêtes API.
 
 Vérifier que le fichier `.env` n'est jamais versionné et que `SUPABASE_SERVICE_ROLE_KEY` n'est jamais exposé au bundle client.
 
@@ -43,7 +50,8 @@ Vérifier que le fichier `.env` n'est jamais versionné et que `SUPABASE_SERVICE
 - **Sauvegardes PostgreSQL**: Activer les sauvegardes quotidiennes automatiques + Point-In-Time Recovery (PITR) dans Supabase. Tester une restauration sur un projet staging au moins une fois par trimestre.
 - **Export périodique de contrôle**: Exporter régulièrement le grand livre CSV (`Finance > Export CSV`, protégé contre l'injection de formules) et le journal d'audit (`Paramètres > Journal d'audit`).
 - **Endpoint de santé**: Monitorer `GET /api/v1/health` (statut `ok`, `environment`, `supabaseActive`, devise `XOF`, fuseau `Africa/Abidjan`).
-- **Hygiène des stocks**: Exécuter quotidiennement `POST /api/v1/inventory/sweep-stale` pour repasser automatiquement en `TO_CONFIRM` les offres dont la validité est dépassée.
+- **Logs structurés**: Chaque requête API produit une ligne JSON (`{ level, ts, method, path, status, ms }`) — `warn` pour les 4xx, `error` pour les 5xx. Agréger avec jq/Loki/CloudWatch ; désactivation avec `LOG_REQUESTS=0`.
+- **Hygiène des stocks**: Automatique — le scheduler interne (`server/scheduler.ts`) exécute le sweep toutes les 24 h (configurable via `SWEEP_STALE_INTERVAL_MS`). L'endpoint manuel `POST /api/v1/inventory/sweep-stale` reste disponible pour un cron externe (systemd timer, K8s CronJob) si préféré.
 
 ---
 
@@ -59,7 +67,7 @@ Vérifier que le fichier `.env` n'est jamais versionné et que `SUPABASE_SERVICE
 - [ ] Migrations `001` → `005` exécutées et `supabaseActive: true` sur `/api/v1/health`.
 - [ ] Aucun compte `ADMIN` ou `SUPER_ADMIN` avec mot de passe faible.
 - [ ] Vérifier que les comptes `SUPPLIER` et `COURIER` reçoivent `403` sur `/api/v1/bootstrap`, `/api/v1/dashboard`, `/api/v1/suborders/:id/candidates` et `/api/v1/communications/preview`.
-- [ ] Suite automatisée des 6 scénarios exécutée et verte : `npm test`.
+- [ ] Suite automatisée des **31 tests** exécutée et verte : `npm test` (22 métier/SDK + 6 smoke HTTP + 3 E2E boutique — les tests HTTP/E2E démarrent un vrai serveur sur les ports 3996/3997, les libérer si occupés).
 - [ ] Vérification statique et compilation vertes : `npm run lint && npm run build`.
 - [ ] HTTPS obligatoire sur le domaine public et sauvegardes Supabase actives.
 - [ ] En-têtes helmet/CSP présents en production (vérifier `curl -I https://<domaine>/` : `Content-Security-Policy`, `Strict-Transport-Security`, `X-Frame-Options`). En développement, la CSP est volontairement désactivée (HMR/prévisualisations Vite).

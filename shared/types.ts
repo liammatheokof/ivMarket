@@ -632,6 +632,23 @@ export interface DashboardMetrics {
   lowStockOffersCount: number;
   revenueByCategory: Array<{ name: string; salesXof: number; marginXof: number; count: number }>;
   dailySeries: Array<{ date: string; gmvXof: number; collectedXof: number; marginXof: number }>;
+  // --- Analytics §20 (formules documentées dans docs/ANALYSE_COMPLETE) ---
+  /** Panier moyen = GMV commandé / nombre de commandes non annulées (0 si aucune). */
+  averageBasketXof: number;
+  /** Taux d'annulation = commandes annulées / total commandes de la période (0–1). */
+  cancellationRate: number;
+  /** Taux de livraison = sous-commandes DELIVERED+ / sous-commandes attribuées non annulées (0–1). */
+  deliveryRate: number;
+  /** Taux de remboursement = montant remboursé / GMV commandé (0–1). */
+  refundRate: number;
+  /** Clients actifs = clients distinct (par téléphone normalisé) ayant commandé sur la période. */
+  activeCustomersCount: number;
+  /** Retours / litiges en cours sur la période (sous-commandes RETURN_*, DISPUTE_*). */
+  afterSalesCount: number;
+  /** Top produits par quantité vendue (décroissant, max 5). */
+  topProducts: Array<{ productId: string; name: string; qtySold: number; revenueXof: number }>;
+  /** Performance par catégorie avec part du GMV (décroissant). */
+  categoryShares: Array<{ name: string; sharePct: number }>;
 }
 
 // ---------- Helpers de formatage et labels métier (Français) ----------

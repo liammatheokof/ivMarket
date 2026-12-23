@@ -12,6 +12,7 @@ import {
   type StorefrontProduct,
 } from '../lib/storefrontApi.ts';
 import { MarketplaceHeader, type StorefrontRoute } from '../components/marketplace/MarketplaceHeader.tsx';
+import { NotFoundView } from '../components/ErrorBoundary.tsx';
 import { ProductCard } from '../components/marketplace/ProductCard.tsx';
 import { StorefrontFooter } from '../components/marketplace/StorefrontFooter.tsx';
 import type { CatalogSort } from '../components/marketplace/StorefrontCatalogView.tsx';
@@ -420,6 +421,13 @@ export function MarketplaceView() {
   return (
     <div className={darkMode ? 'dark' : ''}>
       <div className="min-h-screen flex flex-col bg-[#F6F7F8] dark:bg-neutral-950 text-slate-900 dark:text-neutral-100 transition-colors">
+        {/* Accessibilité (§22) : lien d'évitement vers le contenu principal */}
+        <a
+          href="#contenu-principal"
+          className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-md focus:bg-slate-900 focus:text-white focus:text-xs focus:font-medium"
+        >
+          Aller au contenu principal
+        </a>
         <MarketplaceHeader
           platformName={catalog?.platform.name || 'BabiSource'}
           activeRoute={route}
@@ -451,7 +459,7 @@ export function MarketplaceView() {
           }}
         />
 
-        <main className="flex-1">
+        <main id="contenu-principal" className="flex-1">
           {loading && !catalog && (
             <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
               <div className="h-[360px] bg-slate-200 dark:bg-neutral-800 rounded-xl animate-pulse" />
@@ -606,7 +614,10 @@ export function MarketplaceView() {
                   </Suspense>
                 )}
 
-                {/* FICHE PRODUIT (PDP) + AVIS CLIENTS */}
+                {/* FICHE PRODUIT (PDP) + AVIS CLIENTS — 404 si produit inconnu/supprimé */}
+                {route === 'product' && !selectedProduct && (
+                  <NotFoundView onNavigateHome={() => navigate('home')} />
+                )}
                 {route === 'product' && selectedProduct && (
                   <Suspense fallback={<RouteFallback label="Chargement de la fiche produit…" />}>
                     <ProductDetailView

@@ -574,6 +574,8 @@ export function CheckoutView({
                 <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
                   Nom complet *
                   <input
+                    aria-invalid={Boolean(fieldErrors.customerName)}
+                    aria-describedby={fieldErrors.customerName ? 'err-cname' : undefined}
                     type="text"
                     value={customerName}
                     onChange={(e) => {
@@ -582,17 +584,19 @@ export function CheckoutView({
                     }}
                     placeholder="Ex : Aïssata Koné"
                     className={`mt-1 w-full rounded-md border px-3 py-2.5 text-sm text-slate-900 dark:text-neutral-100 bg-white dark:bg-neutral-950 placeholder:text-slate-400 dark:placeholder:text-neutral-500 ${
-                      fieldErrors.customerName ? 'border-red-500 bg-red-50/40 dark:bg-red-950/30' : 'border-slate-300 dark:border-neutral-700'
+                      fieldErrors.customerName ? 'border-red-500 bg-red-50/40 dark:bg-red-950/30 aria-invalid' : 'border-slate-300 dark:border-neutral-700'
                     }`}
                   />
                   {fieldErrors.customerName && (
-                    <span className="block text-[11px] text-red-700 dark:text-red-400 mt-1">{fieldErrors.customerName}</span>
+                    <span id="err-cname" role="alert">{fieldErrors.customerName}</span>
                   )}
                 </label>
 
                 <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
                   Téléphone (Appel / WhatsApp) *
                   <input
+                    aria-invalid={Boolean(fieldErrors.customerPhone)}
+                    aria-describedby={fieldErrors.customerPhone ? 'err-cphone' : undefined}
                     type="tel"
                     value={customerPhone}
                     onChange={(e) => {
@@ -601,11 +605,11 @@ export function CheckoutView({
                     }}
                     placeholder="+225 07 01 02 03 04"
                     className={`mt-1 w-full rounded-md border px-3 py-2.5 text-sm font-mono text-slate-900 dark:text-neutral-100 bg-white dark:bg-neutral-950 placeholder:text-slate-400 dark:placeholder:text-neutral-500 ${
-                      fieldErrors.customerPhone ? 'border-red-500 bg-red-50/40 dark:bg-red-950/30' : 'border-slate-300 dark:border-neutral-700'
+                      fieldErrors.customerPhone ? 'border-red-500 bg-red-50/40 dark:bg-red-950/30 aria-invalid' : 'border-slate-300 dark:border-neutral-700'
                     }`}
                   />
                   {fieldErrors.customerPhone ? (
-                    <span className="block text-[11px] text-red-700 dark:text-red-400 mt-1">{fieldErrors.customerPhone}</span>
+                    <span id="err-cphone" role="alert">{fieldErrors.customerPhone}</span>
                   ) : (
                     <span className="block text-[11px] text-slate-400 dark:text-neutral-500 mt-1">
                       10 chiffres (01, 05, 07, 21, 25 ou 27)
@@ -618,6 +622,8 @@ export function CheckoutView({
                 <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
                   E-mail (optionnel — pour reçu et suivi)
                   <input
+                    aria-invalid={Boolean(fieldErrors.guestEmail)}
+                    aria-describedby={fieldErrors.guestEmail ? 'err-gemail' : undefined}
                     type="email"
                     value={guestEmail}
                     onChange={(e) => {
@@ -626,11 +632,11 @@ export function CheckoutView({
                     }}
                     placeholder="Ex : nom@exemple.ci"
                     className={`mt-1 w-full rounded-md border px-3 py-2.5 text-sm text-slate-900 dark:text-neutral-100 bg-white dark:bg-neutral-950 placeholder:text-slate-400 dark:placeholder:text-neutral-500 ${
-                      fieldErrors.guestEmail ? 'border-red-500 bg-red-50/40 dark:bg-red-950/30' : 'border-slate-300 dark:border-neutral-700'
+                      fieldErrors.guestEmail ? 'border-red-500 bg-red-50/40 dark:bg-red-950/30 aria-invalid' : 'border-slate-300 dark:border-neutral-700'
                     }`}
                   />
                   {fieldErrors.guestEmail && (
-                    <span className="block text-[11px] text-red-700 dark:text-red-400 mt-1">{fieldErrors.guestEmail}</span>
+                    <span id="err-gemail" role="alert">{fieldErrors.guestEmail}</span>
                   )}
                 </label>
               )}
@@ -639,13 +645,15 @@ export function CheckoutView({
                 Commune de livraison (Abidjan) *
                 <select
                   value={commune}
+                  aria-invalid={Boolean(fieldErrors.commune)}
+                  aria-describedby={fieldErrors.commune ? 'err-commune' : undefined}
                   onChange={(e) => {
                     setCommune(e.target.value);
                     onSelectCommune(e.target.value);
                     clearFieldError('commune');
                   }}
                   className={`mt-1 w-full rounded-md border bg-white dark:bg-neutral-950 px-3 py-2.5 text-sm text-slate-900 dark:text-neutral-100 ${
-                    fieldErrors.commune ? 'border-red-500 bg-red-50/40 dark:bg-red-950/30' : 'border-slate-300 dark:border-neutral-700'
+                    fieldErrors.commune ? 'border-red-500 bg-red-50/40 dark:bg-red-950/30 aria-invalid' : 'border-slate-300 dark:border-neutral-700'
                   }`}
                 >
                   {zones.map((z) => (
@@ -655,13 +663,15 @@ export function CheckoutView({
                   ))}
                 </select>
                 {fieldErrors.commune && (
-                  <span className="block text-[11px] text-red-700 dark:text-red-400 mt-1">{fieldErrors.commune}</span>
+                  <span id="err-commune" role="alert">{fieldErrors.commune}</span>
                 )}
               </label>
 
               <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
                 Quartier, adresse et repère connu *
                 <input
+                    aria-invalid={Boolean(fieldErrors.addressLandmark)}
+                    aria-describedby={fieldErrors.addressLandmark ? 'err-addr' : undefined}
                   type="text"
                   value={addressLandmark}
                   onChange={(e) => {
@@ -670,11 +680,11 @@ export function CheckoutView({
                   }}
                   placeholder="Ex : Angré 8e tranche, face à la pharmacie des Perles, portail noir"
                   className={`mt-1 w-full rounded-md border px-3 py-2.5 text-sm text-slate-900 dark:text-neutral-100 bg-white dark:bg-neutral-950 placeholder:text-slate-400 dark:placeholder:text-neutral-500 ${
-                    fieldErrors.addressLandmark ? 'border-red-500 bg-red-50/40 dark:bg-red-950/30' : 'border-slate-300 dark:border-neutral-700'
+                    fieldErrors.addressLandmark ? 'border-red-500 bg-red-50/40 dark:bg-red-950/30 aria-invalid' : 'border-slate-300 dark:border-neutral-700'
                   }`}
                 />
                 {fieldErrors.addressLandmark && (
-                  <span className="block text-[11px] text-red-700 dark:text-red-400 mt-1">{fieldErrors.addressLandmark}</span>
+                  <span id="err-addr" role="alert">{fieldErrors.addressLandmark}</span>
                 )}
               </label>
 

@@ -10,6 +10,7 @@ import {
 } from './lib/api.ts';
 import { AppShell, type NavKey } from './components/AppShell.tsx';
 import { ToastStack, type ToastMessage } from './components/Toast.tsx';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 // Code-splitting : chaque surface/vue est chargée à la demande, pour que
 // la boutique publique ne télécharge pas le back-office (et inversement),
 // et que recharts (Dashboard) ou les vues portails ne pèsent pas sur l'entrée.
@@ -199,9 +200,11 @@ export default function App() {
   if (surface === 'storefront') {
     return (
       <MotionConfig reducedMotion="user">
-        <Suspense fallback={<LoadingFallback label="Ouverture de la boutique…" />}>
-          <MarketplaceView />
-        </Suspense>
+        <ErrorBoundary label="Boutique publique">
+          <Suspense fallback={<LoadingFallback label="Ouverture de la boutique…" />}>
+            <MarketplaceView />
+          </Suspense>
+        </ErrorBoundary>
       </MotionConfig>
     );
   }
@@ -247,9 +250,11 @@ export default function App() {
   if (user.effectiveRole === 'SUPPLIER') {
     return (
       <MotionConfig reducedMotion="user">
-        <Suspense fallback={<LoadingFallback label="Ouverture de votre espace fournisseur…" />}>
-          <SupplierPortalView user={user} onLogout={handleLogout} notify={notify} />
-        </Suspense>
+        <ErrorBoundary label="Portail fournisseur">
+          <Suspense fallback={<LoadingFallback label="Ouverture de votre espace fournisseur…" />}>
+            <SupplierPortalView user={user} onLogout={handleLogout} notify={notify} />
+          </Suspense>
+        </ErrorBoundary>
         <ToastStack
           toasts={toasts}
           onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
@@ -261,9 +266,11 @@ export default function App() {
   if (user.effectiveRole === 'COURIER') {
     return (
       <MotionConfig reducedMotion="user">
-        <Suspense fallback={<LoadingFallback label="Ouverture de votre espace livreur…" />}>
-          <CourierPortalView user={user} onLogout={handleLogout} notify={notify} />
-        </Suspense>
+        <ErrorBoundary label="Portail livreur">
+          <Suspense fallback={<LoadingFallback label="Ouverture de votre espace livreur…" />}>
+            <CourierPortalView user={user} onLogout={handleLogout} notify={notify} />
+          </Suspense>
+        </ErrorBoundary>
         <ToastStack
           toasts={toasts}
           onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
@@ -317,8 +324,9 @@ export default function App() {
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.16 }}
             >
-              <Suspense fallback={<LoadingFallback />}>
-                {activeNav === 'dashboard' && (
+              <ErrorBoundary label="Vue back-office">
+                <Suspense fallback={<LoadingFallback />}>
+                  {activeNav === 'dashboard' && (
                   <DashboardView data={data} onNavigate={handleNavigate} onRefresh={loadData} notify={notify} />
                 )}
                 {activeNav === 'suppliers' && <SuppliersView data={data} onRefresh={loadData} notify={notify} />}
@@ -332,6 +340,7 @@ export default function App() {
                 {activeNav === 'finance' && <FinanceView data={data} onRefresh={loadData} notify={notify} />}
                 {activeNav === 'settings' && <SettingsView data={data} onRefresh={loadData} notify={notify} />}
               </Suspense>
+              </ErrorBoundary>
             </motion.div>
           </AnimatePresence>
         )}

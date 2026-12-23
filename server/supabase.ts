@@ -1,43 +1,49 @@
-import 'dotenv/config';
-import fs from 'fs';
-import path from 'path';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { DatabaseState } from '../shared/types.ts';
+import "dotenv/config";
+import fs from "fs";
+import path from "path";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { DatabaseState } from "../shared/types.ts";
 
-const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
+const SUPABASE_URL =
+  process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "";
 const SUPABASE_KEY =
   process.env.SUPABASE_SERVICE_ROLE_KEY ||
   process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
   process.env.SUPABASE_ANON_KEY ||
-  '';
+  "";
 
 function isPlaceholderValue(value: string): boolean {
   const v = value.trim().toLowerCase();
   if (!v) return true;
   return (
-    v.includes('votre_projet') ||
-    v.includes('votre-projet') ||
-    v.includes('votre_') ||
-    v.includes('your_project') ||
-    v.includes('your-project') ||
-    v.includes('placeholder') ||
-    v.includes('example.supabase.co') ||
-    v.includes('<') ||
-    v.includes('>')
+    v.includes("votre_projet") ||
+    v.includes("votre-projet") ||
+    v.includes("votre_") ||
+    v.includes("your_project") ||
+    v.includes("your-project") ||
+    v.includes("placeholder") ||
+    v.includes("example.supabase.co") ||
+    v.includes("<") ||
+    v.includes(">")
   );
 }
 
 export function isSupabaseConfigured(): boolean {
-  if (isPlaceholderValue(SUPABASE_URL) || isPlaceholderValue(SUPABASE_KEY)) return false;
+  if (isPlaceholderValue(SUPABASE_URL) || isPlaceholderValue(SUPABASE_KEY))
+    return false;
   try {
     const parsed = new URL(SUPABASE_URL);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
   } catch {
     return false;
   }
 }
 
-export type SupabaseStatusCode = 'connected' | 'schema_missing' | 'not_configured' | 'error';
+export type SupabaseStatusCode =
+  | "connected"
+  | "schema_missing"
+  | "not_configured"
+  | "error";
 
 export interface SupabaseHealthInfo {
   status: SupabaseStatusCode;
@@ -50,22 +56,22 @@ export interface SupabaseHealthInfo {
 }
 
 const EXPECTED_TABLES = [
-  'categories',
-  'suppliers',
-  'products',
-  'supplier_products',
-  'inventory_events',
-  'delivery_zones',
-  'couriers',
-  'orders',
-  'supplier_orders',
-  'payments',
-  'supplier_settlements',
-  'expenses',
-  'financial_ledger',
-  'communication_logs',
-  'audit_logs',
-  'app_settings',
+  "categories",
+  "suppliers",
+  "products",
+  "supplier_products",
+  "inventory_events",
+  "delivery_zones",
+  "couriers",
+  "orders",
+  "supplier_orders",
+  "payments",
+  "supplier_settlements",
+  "expenses",
+  "financial_ledger",
+  "communication_logs",
+  "audit_logs",
+  "app_settings",
 ] as const;
 
 let client: SupabaseClient | null = null;
@@ -80,40 +86,46 @@ export function getSupabaseClient(): SupabaseClient | null {
   return client;
 }
 
-export function getMigrationSql(file: '001' | '002' | '003' | '004' | '005' = '001'): string {
+export function getMigrationSql(
+  file: "001" | "002" | "003" | "004" | "005" = "001",
+): string {
   const filename =
-    file === '005'
-      ? '005_portals_rls_isolation.sql'
-      : file === '004'
-        ? '004_aftersales_refunds_reconciliation.sql'
-        : file === '003'
-          ? '003_catalog_brands_variants_atomic_rpc.sql'
-          : file === '002'
-            ? '002_auth_rbac_rls.sql'
-            : '001_babisource_schema.sql';
-  const sqlPath = path.resolve(process.cwd(), 'supabase/migrations', filename);
+    file === "005"
+      ? "005_portals_rls_isolation.sql"
+      : file === "004"
+        ? "004_aftersales_refunds_reconciliation.sql"
+        : file === "003"
+          ? "003_catalog_brands_variants_atomic_rpc.sql"
+          : file === "002"
+            ? "002_auth_rbac_rls.sql"
+            : "001_babisource_schema.sql";
+  const sqlPath = path.resolve(process.cwd(), "supabase/migrations", filename);
   if (fs.existsSync(sqlPath)) {
-    return fs.readFileSync(sqlPath, 'utf-8');
+    return fs.readFileSync(sqlPath, "utf-8");
   }
-  return '';
+  return "";
 }
 
 export async function uploadProductMediaToSupabase(
   filename: string,
   buffer: Buffer,
-  contentType: string
+  contentType: string,
 ): Promise<string | null> {
   const sb = getSupabaseClient();
   if (!sb) return null;
   try {
     const objectPath = `products/${filename}`;
     const { error } = await sb.storage
-      .from('product-media')
-      .upload(objectPath, buffer, { contentType, upsert: true, cacheControl: '31536000' });
+      .from("product-media")
+      .upload(objectPath, buffer, {
+        contentType,
+        upsert: true,
+        cacheControl: "31536000",
+      });
     if (error) {
       return null;
     }
-    const { data } = sb.storage.from('product-media').getPublicUrl(objectPath);
+    const { data } = sb.storage.from("product-media").getPublicUrl(objectPath);
     return data?.publicUrl || null;
   } catch {
     return null;
@@ -123,19 +135,23 @@ export async function uploadProductMediaToSupabase(
 export async function uploadProofMediaToSupabase(
   filename: string,
   buffer: Buffer,
-  contentType: string
+  contentType: string,
 ): Promise<string | null> {
   const sb = getSupabaseClient();
   if (!sb) return null;
   try {
     const objectPath = `proofs/${filename}`;
     const { error } = await sb.storage
-      .from('product-media')
-      .upload(objectPath, buffer, { contentType, upsert: true, cacheControl: '31536000' });
+      .from("product-media")
+      .upload(objectPath, buffer, {
+        contentType,
+        upsert: true,
+        cacheControl: "31536000",
+      });
     if (error) {
       return null;
     }
-    const { data } = sb.storage.from('product-media').getPublicUrl(objectPath);
+    const { data } = sb.storage.from("product-media").getPublicUrl(objectPath);
     return data?.publicUrl || null;
   } catch {
     return null;
@@ -143,29 +159,37 @@ export async function uploadProofMediaToSupabase(
 }
 
 export type AtomicRpcName =
-  | 'assign_suborder_atomic'
-  | 'confirm_suborder_atomic'
-  | 'reject_suborder_atomic'
-  | 'cancel_suborder_atomic'
-  | 'deliver_suborder_atomic';
+  | "assign_suborder_atomic"
+  | "confirm_suborder_atomic"
+  | "reject_suborder_atomic"
+  | "cancel_suborder_atomic"
+  | "deliver_suborder_atomic";
 
 export async function callAtomicSuborderRpc(
   fnName: AtomicRpcName,
-  params: Record<string, unknown>
-): Promise<{ invoked: boolean; missingRpc?: boolean; data?: Record<string, unknown>; error?: string }> {
+  params: Record<string, unknown>,
+): Promise<{
+  invoked: boolean;
+  missingRpc?: boolean;
+  data?: Record<string, unknown>;
+  error?: string;
+}> {
   const sb = getSupabaseClient();
   if (!sb) return { invoked: false, missingRpc: true };
   try {
     const { data, error } = await sb.rpc(fnName, params);
     if (error) {
       if (
-        error.code === 'PGRST202' ||
-        error.message?.includes('Could not find the function') ||
-        error.message?.includes('does not exist')
+        error.code === "PGRST202" ||
+        error.message?.includes("Could not find the function") ||
+        error.message?.includes("does not exist")
       ) {
         return { invoked: false, missingRpc: true };
       }
-      return { invoked: true, error: error.message || 'Erreur transactionnelle PostgreSQL.' };
+      return {
+        invoked: true,
+        error: error.message || "Erreur transactionnelle PostgreSQL.",
+      };
     }
     return { invoked: true, data: (data || {}) as Record<string, unknown> };
   } catch (err) {
@@ -176,14 +200,15 @@ export async function callAtomicSuborderRpc(
 export async function checkSupabaseStatus(): Promise<SupabaseHealthInfo> {
   const sb = getSupabaseClient();
   if (!sb) {
-    const hasPlaceholder = Boolean(SUPABASE_URL) && isPlaceholderValue(SUPABASE_URL);
+    const hasPlaceholder =
+      Boolean(SUPABASE_URL) && isPlaceholderValue(SUPABASE_URL);
     return {
-      status: 'not_configured',
+      status: "not_configured",
       url: null,
       usingServiceRole: false,
       message: hasPlaceholder
-        ? 'Identifiants Supabase factices détectés (ex : votre_projet.supabase.co). Mode local actif — renseignez un vrai projet Supabase pour activer la synchronisation.'
-        : 'Variables VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY non définies. Mode local actif.',
+        ? "Identifiants Supabase factices détectés (ex : votre_projet.supabase.co). Mode local actif — renseignez un vrai projet Supabase pour activer la synchronisation."
+        : "Variables VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY non définies. Mode local actif.",
       tablesFound: 0,
       tablesExpected: EXPECTED_TABLES.length,
       rowCounts: {},
@@ -199,7 +224,7 @@ export async function checkSupabaseStatus(): Promise<SupabaseHealthInfo> {
       try {
         const res = await sb
           .from(table)
-          .select('*', { count: 'exact' })
+          .select("*", { count: "exact" })
           .limit(0)
           .abortSignal(AbortSignal.timeout(4000));
         return { table, ...res, caughtError: null as string | null };
@@ -209,10 +234,10 @@ export async function checkSupabaseStatus(): Promise<SupabaseHealthInfo> {
           count: null,
           error: null,
           status: 0,
-          caughtError: (err as Error).message || 'timeout',
+          caughtError: (err as Error).message || "timeout",
         };
       }
-    })
+    }),
   );
 
   for (const { table, count, error, status, caughtError } of results) {
@@ -223,8 +248,8 @@ export async function checkSupabaseStatus(): Promise<SupabaseHealthInfo> {
     if (error || status >= 400) {
       if (
         status === 404 ||
-        error?.code === 'PGRST205' ||
-        error?.message?.includes('schema cache')
+        error?.code === "PGRST205" ||
+        error?.message?.includes("schema cache")
       ) {
         continue;
       }
@@ -237,10 +262,11 @@ export async function checkSupabaseStatus(): Promise<SupabaseHealthInfo> {
 
   if (tablesFound === 0 && !firstError) {
     return {
-      status: 'schema_missing',
+      status: "schema_missing",
       url: SUPABASE_URL,
       usingServiceRole: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
-      message: 'Projet Supabase joignable, mais les tables BabiSource ne sont pas encore créées.',
+      message:
+        "Projet Supabase joignable, mais les tables BabiSource ne sont pas encore créées.",
       tablesFound: 0,
       tablesExpected: EXPECTED_TABLES.length,
       rowCounts,
@@ -249,7 +275,7 @@ export async function checkSupabaseStatus(): Promise<SupabaseHealthInfo> {
 
   if (tablesFound < EXPECTED_TABLES.length) {
     return {
-      status: firstError ? 'error' : 'schema_missing',
+      status: firstError ? "error" : "schema_missing",
       url: SUPABASE_URL,
       usingServiceRole: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
       message: firstError
@@ -262,10 +288,10 @@ export async function checkSupabaseStatus(): Promise<SupabaseHealthInfo> {
   }
 
   return {
-    status: 'connected',
+    status: "connected",
     url: SUPABASE_URL,
     usingServiceRole: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
-    message: 'Connecté à Supabase PostgreSQL (schéma BabiSource complet).',
+    message: "Connecté à Supabase PostgreSQL (schéma BabiSource complet).",
     tablesFound,
     tablesExpected: EXPECTED_TABLES.length,
     rowCounts,
@@ -276,13 +302,17 @@ export async function checkSupabaseStatus(): Promise<SupabaseHealthInfo> {
 // Mappers camelCase <-> snake_case PostgreSQL
 // ============================================================
 
-export async function syncStateToSupabase(state: DatabaseState): Promise<void> {
-  const sb = getSupabaseClient();
-  if (!sb) throw new Error('Supabase non configuré.');
+type SyncStep = {
+  key: keyof DatabaseState | "settings";
+  table: string;
+  rows: Record<string, unknown>[];
+};
 
-  const steps: Array<{ table: string; rows: Record<string, unknown>[] }> = [
+function buildSyncSteps(state: DatabaseState): SyncStep[] {
+  return [
     {
-      table: 'categories',
+      key: "categories",
+      table: "categories",
       rows: state.categories.map((c) => ({
         id: c.id,
         name: c.name,
@@ -297,7 +327,8 @@ export async function syncStateToSupabase(state: DatabaseState): Promise<void> {
       })),
     },
     {
-      table: 'suppliers',
+      key: "suppliers",
+      table: "suppliers",
       rows: state.suppliers.map((s) => ({
         id: s.id,
         code: s.code,
@@ -325,7 +356,8 @@ export async function syncStateToSupabase(state: DatabaseState): Promise<void> {
       })),
     },
     {
-      table: 'products',
+      key: "products",
+      table: "products",
       rows: state.products.map((p) => ({
         id: p.id,
         sku: p.sku,
@@ -351,7 +383,8 @@ export async function syncStateToSupabase(state: DatabaseState): Promise<void> {
       })),
     },
     {
-      table: 'supplier_products',
+      key: "offers",
+      table: "supplier_products",
       rows: state.offers.map((o) => ({
         id: o.id,
         supplier_id: o.supplierId,
@@ -376,7 +409,8 @@ export async function syncStateToSupabase(state: DatabaseState): Promise<void> {
       })),
     },
     {
-      table: 'inventory_events',
+      key: "inventoryEvents",
+      table: "inventory_events",
       rows: state.inventoryEvents.map((e) => ({
         id: e.id,
         offer_id: e.offerId,
@@ -396,7 +430,8 @@ export async function syncStateToSupabase(state: DatabaseState): Promise<void> {
       })),
     },
     {
-      table: 'delivery_zones',
+      key: "deliveryZones",
+      table: "delivery_zones",
       rows: state.deliveryZones.map((z) => ({
         id: z.id,
         commune: z.commune,
@@ -408,7 +443,8 @@ export async function syncStateToSupabase(state: DatabaseState): Promise<void> {
       })),
     },
     {
-      table: 'couriers',
+      key: "couriers",
+      table: "couriers",
       rows: state.couriers.map((c) => ({
         id: c.id,
         name: c.name,
@@ -420,7 +456,8 @@ export async function syncStateToSupabase(state: DatabaseState): Promise<void> {
       })),
     },
     {
-      table: 'orders',
+      key: "orders",
+      table: "orders",
       rows: state.orders.map((o) => ({
         id: o.id,
         reference: o.reference,
@@ -443,7 +480,8 @@ export async function syncStateToSupabase(state: DatabaseState): Promise<void> {
       })),
     },
     {
-      table: 'supplier_orders',
+      key: "subOrders",
+      table: "supplier_orders",
       rows: state.subOrders.map((s) => ({
         id: s.id,
         reference: s.reference,
@@ -477,7 +515,8 @@ export async function syncStateToSupabase(state: DatabaseState): Promise<void> {
       })),
     },
     {
-      table: 'payments',
+      key: "payments",
+      table: "payments",
       rows: state.payments.map((p) => ({
         id: p.id,
         order_id: p.orderId,
@@ -499,7 +538,8 @@ export async function syncStateToSupabase(state: DatabaseState): Promise<void> {
       })),
     },
     {
-      table: 'supplier_settlements',
+      key: "settlements",
+      table: "supplier_settlements",
       rows: state.settlements.map((st) => ({
         id: st.id,
         reference: st.reference,
@@ -517,7 +557,8 @@ export async function syncStateToSupabase(state: DatabaseState): Promise<void> {
       })),
     },
     {
-      table: 'expenses',
+      key: "expenses",
+      table: "expenses",
       rows: state.expenses.map((ex) => ({
         id: ex.id,
         category: ex.category,
@@ -530,7 +571,8 @@ export async function syncStateToSupabase(state: DatabaseState): Promise<void> {
       })),
     },
     {
-      table: 'financial_ledger',
+      key: "ledger",
+      table: "financial_ledger",
       rows: state.ledger.map((l) => ({
         id: l.id,
         direction: l.direction,
@@ -545,7 +587,8 @@ export async function syncStateToSupabase(state: DatabaseState): Promise<void> {
       })),
     },
     {
-      table: 'communication_logs',
+      key: "communications",
+      table: "communication_logs",
       rows: state.communications.map((cm) => ({
         id: cm.id,
         supplier_id: cm.supplierId,
@@ -560,7 +603,8 @@ export async function syncStateToSupabase(state: DatabaseState): Promise<void> {
       })),
     },
     {
-      table: 'audit_logs',
+      key: "auditLogs",
+      table: "audit_logs",
       rows: state.auditLogs.map((a) => ({
         id: a.id,
         actor: a.actor,
@@ -575,21 +619,51 @@ export async function syncStateToSupabase(state: DatabaseState): Promise<void> {
       })),
     },
     {
-      table: 'app_settings',
-      rows: [{ id: 'global', config: state.settings, updated_at: new Date().toISOString() }],
+      key: "settings",
+      table: "app_settings",
+      rows: [
+        {
+          id: "global",
+          config: state.settings,
+          updated_at: new Date().toISOString(),
+        },
+      ],
     },
   ];
+}
 
+export async function syncStateToSupabase(
+  state: DatabaseState,
+  previousState?: DatabaseState | null,
+): Promise<void> {
+  const sb = getSupabaseClient();
+  if (!sb) throw new Error("Supabase non configuré.");
+
+  const allSteps = buildSyncSteps(state);
+  const steps = allSteps.filter((step) => {
+    if (!previousState) return true;
+    const prevKey = step.key as keyof DatabaseState;
+    // Sync incrémentale : n'upsert que les collections réellement modifiées
+    return (
+      JSON.stringify(previousState[prevKey]) !== JSON.stringify(state[prevKey])
+    );
+  });
   for (const step of steps) {
     if (step.rows.length === 0) continue;
-    const { error } = await sb.from(step.table).upsert(step.rows, { onConflict: 'id' });
+    const { error } = await sb
+      .from(step.table)
+      .upsert(step.rows, { onConflict: "id" });
     if (error) {
-      throw new Error(`Erreur synchronisation table ${step.table} : ${error.message}`);
+      throw new Error(
+        `Erreur synchronisation table ${step.table} : ${error.message}`,
+      );
     }
   }
-
   // Synchronisation optionnelle des tables normalisées (migration 003)
-  if (Array.isArray(state.brands) && state.brands.length > 0) {
+  const brandsChanged =
+    !previousState ||
+    JSON.stringify(previousState.brands) !== JSON.stringify(state.brands);
+  if (Array.isArray(state.brands) && state.brands.length > 0 && brandsChanged) {
     const brandRows = state.brands.map((b) => ({
       id: b.id,
       name: b.name,
@@ -600,23 +674,27 @@ export async function syncStateToSupabase(state: DatabaseState): Promise<void> {
       created_at: b.createdAt,
       updated_at: b.updatedAt,
     }));
-    const { error: brandErr } = await sb.from('brands').upsert(brandRows, { onConflict: 'id' });
+    const { error: brandErr } = await sb
+      .from("brands")
+      .upsert(brandRows, { onConflict: "id" });
     if (!brandErr) {
       const variantRows = state.products.flatMap((p) =>
         (p.variants || []).map((v) => ({
           id: v.id,
           product_id: p.id,
           label: v.label,
-          sku_suffix: v.skuSuffix || 'STD',
+          sku_suffix: v.skuSuffix || "STD",
           color: v.color || null,
           size: v.size || null,
-          barcode: v.barcode || '',
+          barcode: v.barcode || "",
           price_delta_xof: Math.round(v.priceDeltaXof || 0),
           is_active: v.isActive ?? true,
-        }))
+        })),
       );
       if (variantRows.length > 0) {
-        await sb.from('product_variants').upsert(variantRows, { onConflict: 'id' });
+        await sb
+          .from("product_variants")
+          .upsert(variantRows, { onConflict: "id" });
       }
     }
   }
@@ -644,25 +722,47 @@ export async function loadStateFromSupabase(): Promise<DatabaseState | null> {
     audRes,
     setRes,
   ] = await Promise.all([
-    sb.from('categories').select('*'),
-    sb.from('suppliers').select('*'),
-    sb.from('products').select('*'),
-    sb.from('supplier_products').select('*'),
-    sb.from('inventory_events').select('*').order('created_at', { ascending: false }),
-    sb.from('delivery_zones').select('*'),
-    sb.from('couriers').select('*'),
-    sb.from('orders').select('*').order('created_at', { ascending: false }),
-    sb.from('supplier_orders').select('*').order('created_at', { ascending: false }),
-    sb.from('payments').select('*').order('created_at', { ascending: false }),
-    sb.from('supplier_settlements').select('*').order('created_at', { ascending: false }),
-    sb.from('expenses').select('*').order('created_at', { ascending: false }),
-    sb.from('financial_ledger').select('*').order('created_at', { ascending: false }),
-    sb.from('communication_logs').select('*').order('created_at', { ascending: false }),
-    sb.from('audit_logs').select('*').order('created_at', { ascending: false }),
-    sb.from('app_settings').select('*').eq('id', 'global').maybeSingle(),
+    sb.from("categories").select("*"),
+    sb.from("suppliers").select("*"),
+    sb.from("products").select("*"),
+    sb.from("supplier_products").select("*"),
+    sb
+      .from("inventory_events")
+      .select("*")
+      .order("created_at", { ascending: false }),
+    sb.from("delivery_zones").select("*"),
+    sb.from("couriers").select("*"),
+    sb.from("orders").select("*").order("created_at", { ascending: false }),
+    sb
+      .from("supplier_orders")
+      .select("*")
+      .order("created_at", { ascending: false }),
+    sb.from("payments").select("*").order("created_at", { ascending: false }),
+    sb
+      .from("supplier_settlements")
+      .select("*")
+      .order("created_at", { ascending: false }),
+    sb.from("expenses").select("*").order("created_at", { ascending: false }),
+    sb
+      .from("financial_ledger")
+      .select("*")
+      .order("created_at", { ascending: false }),
+    sb
+      .from("communication_logs")
+      .select("*")
+      .order("created_at", { ascending: false }),
+    sb.from("audit_logs").select("*").order("created_at", { ascending: false }),
+    sb.from("app_settings").select("*").eq("id", "global").maybeSingle(),
   ]);
 
-  if (catRes.error || supRes.error || prodRes.error || offRes.error || ordRes.error || !setRes.data) {
+  if (
+    catRes.error ||
+    supRes.error ||
+    prodRes.error ||
+    offRes.error ||
+    ordRes.error ||
+    !setRes.data
+  ) {
     return null;
   }
   if ((catRes.data || []).length === 0 && (supRes.data || []).length === 0) {

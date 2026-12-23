@@ -15,12 +15,41 @@ import { settingsRouter } from './server/routes/settings.ts';
 import { storefrontRouter } from './server/routes/storefront.ts';
 import { usersRouter } from './server/routes/users.ts';
 import { portalsRouter } from './server/routes/portals.ts';
+import { paymentsRouter } from './server/routes/payments.ts';
 import { assertProductionSecrets } from './server/lib/env.ts';
+import { startScheduler } from './server/scheduler.ts';
 import helmet from 'helmet';
 
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '5mb' }));
+
+// Monitoring : logging structuré JSON (une ligne par requête API, greppable
+// et parsable par un agrégateur). Désactivable via LOG_REQUESTS=0.
+app.use((req, res, next) => {
+  if (process.env.LOG_REQUESTS === '0' || !req.path.startsWith('/api/')) {
+    next();
+    return;
+  }
+  const start = Date.now();
+  res.on('finish', () => {
+    const entry = {
+      ts: new Date().toISOString(),
+      method: req.method,
+      path: req.path,
+      status: res.statusCode,
+      ms: Date.now() - start,
+    };
+    if (res.statusCode >= 500) {
+      console.error(JSON.stringify({ level: 'error', ...entry }));
+    } else if (res.statusCode >= 400) {
+      console.warn(JSON.stringify({ level: 'warn', ...entry }));
+    } else {
+      console.log(JSON.stringify({ level: 'info', ...entry }));
+    }
+  });
+  next();
+});
 
 // En-têtes de sécurité HTTP (pas de CORS wildcard sur API authentifiée).
 // Production : helmet complet + CSP adaptée au SPA (polices Google Fonts,
@@ -77,6 +106,7 @@ app.use('/api/v1', financeRouter);
 app.use('/api/v1/settings', settingsRouter);
 app.use('/api/v1/users', usersRouter);
 app.use('/api/v1/portals', portalsRouter);
+app.use('/api/v1/payments', paymentsRouter);
 
 // Médias produits compressés (fallback local lorsque le bucket Supabase Storage n'est pas encore actif)
 app.use('/uploads', express.static(path.resolve(process.cwd(), 'public/uploads'), {
@@ -143,6 +173,8 @@ async function startServer() {
 
   app.listen(port, host, () => {
     console.log(`BabiSource server listening on http://${host}:${port} (supabaseActive=${isSupabaseActive()})`);
+    // Jobs planifiés internes (sweep-stale quotidien, voir server/scheduler.ts)
+    startScheduler();
     refreshSupabaseBridge(false)
       .then((info) => {
         if (info.status === 'not_configured') {

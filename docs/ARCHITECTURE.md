@@ -1,0 +1,66 @@
+# Architecture
+
+## Vue d'ensemble
+
+Application full-stack mono-processus : Express sert l'API `/api/v1/*` et le SPA React.
+
+```
+ivMarket/
+├── server.ts               # Entrée : Express, Helmet/CSP, montage des routeurs, Vite dev / dist/ prod
+├── server/
+│   ├── routes/             # 15 routeurs par domaine métier (77+ handlers)
+│   ├── engine.ts           # Moteur métier : scoring d'attribution, rollup statuts, KPIs, WhatsApp
+│   ├── store.ts            # Persistance : cache mémoire + écriture atomique JSON, pont Supabase
+│   ├── supabase.ts         # Pont Supabase : sync, RPC atomiques, Storage
+│   ├── middleware/auth.ts  # Auth staff (JWT Supabase + local HMAC), RBAC, rate-limit
+│   └── lib/
+│       ├── payments/       # Abstraction PaymentProvider + adaptateur Sandbox (HMAC)
+│       ├── customerAuth.ts # Auth clients boutique (scrypt + token HMAC 7 j)
+│       ├── staffUsers.ts   # Comptes staff locaux (scrypt)
+│       └── audit.ts        # Journal d'audit + anti-injection CSV
+├── shared/types.ts         # Modèle de domaine unique (entités, machine à états, RBAC)
+├── src/
+│   ├── App.tsx             # Aiguillage des 4 surfaces (routage manuel)
+│   ├── views/              # 10 vues, chargées en React.lazy (code-splitting)
+│   ├── components/         # Composants par domaine (marketplace, catalog, finance…)
+│   └── lib/                # api.ts, storefrontApi.ts, supabase.ts, spreadsheet.ts
+├── supabase/migrations/    # 001 → 005 (schéma, RBAC/RLS, RPC atomiques, SAV, portails)
+└── tests/                  # Scénarios métier, paiements, spreadsheet, drift OpenAPI
+```
+
+## Domaines métier
+
+Authentication · Users · Customers · Suppliers · Products/Catalog · Inventory ·
+Cart · Checkout · Orders (sous-commandes) · Payments · Logistics/Deliveries ·
+Returns/Refunds · Finance (commissions, règlements, grand livre) · Notifications ·
+Analytics · Administration/AuditLogs · Settings.
+
+## Couches
+
+1. **UI** — vues React typées, états IDLE/LOADING/EMPTY/ERROR gérés.
+2. **État frontend** — bootstrap typé + rafraîchissement après mutation ; panier
+   invité en `localStorage` (non sensible).
+3. **Services API** — `src/lib/api.ts` (back-office) et `storefrontApi.ts`.
+4. **Contrôleurs** — routeurs Express modulaires sous `/api/v1`.
+5. **Services métier** — `engine.ts` (jamais dans les composants ni les routes).
+6. **Données** — `store.ts` : transaction sérialisée, clone + rollback, rename atomique.
+7. **Base** — Supabase PostgreSQL avec RLS sur toutes les tables, RPC `FOR UPDATE`
+   pour les opérations concurrentes (attribution, confirmation, annulation, livraison).
+
+## Paiements (§14 de la spec)
+
+Interface commune `PaymentProvider` (`server/lib/payments/types.ts`) :
+`initializePayment`, `verifyPayment`, `processWebhook`, `verifyWebhookSignature`.
+Chaque opérateur possède son adaptateur ; tant qu'aucune clé n'est configurée,
+seul `SandboxPaymentProvider` est actif (webhook signé HMAC, jamais de faux succès,
+refusé si désactivé). Route de réception : `POST /api/v1/payments/webhooks/:provider`
+(idempotente, vérifie référence + montant en transaction).
+
+## Décisions clés
+
+- **FCFA entiers** partout : aucun arrondi flottant.
+- **Snapshots immuables** des prix (public + achat) à la confirmation de sous-commande.
+- **Machine à états** `ALLOWED_SUBORDER_TRANSITIONS` partagée front/back.
+- **Mono-instance** assumée et documentée (caches/idempotence en mémoire) ;
+  le passage multi-instance impose de migrer ces mécanismes vers Postgres/Redis.
+- **Code-splitting** : entrée ~58 Ko gzip, vues lazy, vendors isolés.

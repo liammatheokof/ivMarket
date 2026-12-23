@@ -323,6 +323,66 @@ export function DashboardView({
         </div>
       </div>
 
+      {/* Analytics clients & taux (§20 PROMPT_MASTER) */}
+      <div>
+        <div className="flex items-baseline justify-between mb-3">
+          <h2 className="text-sm font-semibold text-slate-900">Performance commerciale & clients</h2>
+          <span className="text-[11px] text-slate-400">Formules documentées dans docs/ANALYSE_COMPLETE §20</span>
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+          <KpiBlock label="Panier moyen" value={formatXOF(metrics.averageBasketXof)} meta="GMV commandé / commandes" />
+          <KpiBlock
+            label="Taux d'annulation"
+            value={`${Math.round(metrics.cancellationRate * 1000) / 10} %`}
+            meta="Annulées / total commandes"
+            accent={metrics.cancellationRate > 0.2 ? 'text-red-700' : 'text-slate-900'}
+          />
+          <KpiBlock
+            label="Taux de livraison"
+            value={`${Math.round(metrics.deliveryRate * 1000) / 10} %`}
+            meta="Livrées / attribuées non annulées"
+            accent={metrics.deliveryRate >= 0.8 ? 'text-emerald-700' : 'text-slate-900'}
+          />
+          <KpiBlock
+            label="Taux de remboursement"
+            value={`${Math.round(metrics.refundRate * 1000) / 10} %`}
+            meta="Remboursé / GMV commandé"
+            accent={metrics.refundRate > 0.1 ? 'text-red-700' : 'text-slate-900'}
+          />
+          <KpiBlock label="Clients actifs" value={String(metrics.activeCustomersCount)} meta="Téléphones distincts" />
+          <KpiBlock
+            label="Retours & litiges"
+            value={String(metrics.afterSalesCount)}
+            meta="Sous-commandes SAV en cours"
+            accent={metrics.afterSalesCount > 0 ? 'text-amber-700' : 'text-slate-900'}
+          />
+        </div>
+        {metrics.topProducts.length > 0 && (
+          <div className="bg-white border border-slate-200 rounded-lg mt-4 overflow-hidden">
+            <div className="px-5 py-3 border-b border-slate-200">
+              <h3 className="text-sm font-semibold text-slate-900">Produits populaires (par unités vendues)</h3>
+            </div>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 font-medium">
+                  <th scope="col" className="text-left px-5 py-2">Produit</th>
+                  <th scope="col" className="text-right px-4 py-2">Unités</th>
+                  <th scope="col" className="text-right px-5 py-2">Revenu</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {metrics.topProducts.map((p) => (
+                  <tr key={p.productId}>
+                    <td className="px-5 py-2 text-slate-900">{p.name}</td>
+                    <td className="px-4 py-2 text-right font-mono font-tabular">{p.qtySold}</td>
+                    <td className="px-5 py-2 text-right font-mono font-tabular">{formatXOF(p.revenueXof)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
       {/* Catégories & Journal récent */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
@@ -333,10 +393,10 @@ export function DashboardView({
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 font-medium">
-                  <th className="text-left px-5 py-2.5">Catégorie</th>
-                  <th className="text-right px-4 py-2.5">Unités</th>
-                  <th className="text-right px-4 py-2.5">Ventes</th>
-                  <th className="text-right px-5 py-2.5">Marge brute</th>
+                  <th scope="col" className="text-left px-5 py-2.5">Catégorie</th>
+                  <th scope="col" className="text-right px-4 py-2.5">Unités</th>
+                  <th scope="col" className="text-right px-4 py-2.5">Ventes</th>
+                  <th scope="col" className="text-right px-5 py-2.5">Marge brute</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">

@@ -592,5 +592,44 @@ export function computeDashboardMetrics(
     lowStockOffersCount: state.offers.filter((o) => o.isActive && o.stockStatus === 'LOW_STOCK').length,
     revenueByCategory: Array.from(catMap.values()),
     dailySeries: Array.from(dayBuckets.values()),
+    // --- Analytics §20 ---
+    averageBasketXof: nonCancelledOrders.length > 0 ? Math.round(orderedGmvXof / nonCancelledOrders.length) : 0,
+    cancellationRate: orders.length > 0 ? (orders.length - nonCancelledOrders.length) / orders.length : 0,
+    deliveryRate: (() => {
+      const attributed = subOrders.filter((s) => s.assignedSupplierId && s.status !== 'CANCELLED');
+      if (attributed.length === 0) return 0;
+      const delivered = attributed.filter((s) =>
+        ['DELIVERED', 'PAYMENT_PENDING', 'PAYMENT_CONFIRMED', 'COMPLETED'].includes(s.status)
+      );
+      return delivered.length / attributed.length;
+    })(),
+    refundRate: orderedGmvXof > 0 ? refundsXof / orderedGmvXof : 0,
+    activeCustomersCount: new Set(orders.map((o) => o.customerPhone)).size,
+    afterSalesCount: subOrders.filter((s) =>
+      s.status.startsWith('RETURN_') || s.status.startsWith('DISPUTE_')
+    ).length,
+    topProducts: (() => {
+      const map = new Map<string, { name: string; qtySold: number; revenueXof: number }>();
+      for (const s of activeSubs) {
+        const entry = map.get(s.productId) || { name: s.productNameSnapshot, qtySold: 0, revenueXof: 0 };
+        entry.qtySold += s.quantity;
+        entry.revenueXof += s.unitPublicPriceXof * s.quantity;
+        map.set(s.productId, entry);
+      }
+      return Array.from(map.entries())
+        .map(([productId, v]) => ({ productId, ...v }))
+        .sort((a, b) => b.qtySold - a.qtySold)
+        .slice(0, 5);
+    })(),
+    categoryShares: (() => {
+      const totalSales = Array.from(catMap.values()).reduce((sum, c) => sum + c.salesXof, 0);
+      return Array.from(catMap.values())
+        .filter((c) => c.salesXof > 0)
+        .map((c) => ({
+          name: c.name,
+          sharePct: totalSales > 0 ? Math.round((c.salesXof / totalSales) * 1000) / 10 : 0,
+        }))
+        .sort((a, b) => b.sharePct - a.sharePct);
+    })(),
   };
 }
