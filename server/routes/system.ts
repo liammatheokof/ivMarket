@@ -15,6 +15,7 @@ import {
   refreshStaleOffers,
 } from '../engine.ts';
 import { pushAudit } from '../lib/audit.ts';
+import { computeCashRegister } from '../lib/cashRegister.ts';
 import { requireBackOfficeAuth, requirePermission } from '../middleware/auth.ts';
 import { getAppEnvironment, isProductionMode } from '../lib/env.ts';
 
@@ -40,8 +41,10 @@ systemRouter.get('/supabase/status', requirePermission('settings', { useRealRole
 });
 
 systemRouter.get('/supabase/sql', requirePermission('settings', { useRealRoleOnly: true }), (req, res) => {
-  const file: '001' | '002' | '003' | '004' | '005' | '006' | '007' =
-    req.query.file === '007'
+  const file: '001' | '002' | '003' | '004' | '005' | '006' | '007' | '008' =
+    req.query.file === '008'
+      ? '008'
+      : req.query.file === '007'
       ? '007'
       : req.query.file === '006'
       ? '006'
@@ -102,6 +105,7 @@ systemRouter.get('/bootstrap', requireBackOfficeAuth, (req, res) => {
     suppliers: enrichedSuppliers,
     offers: enrichedOffers,
     metrics: computeDashboardMetrics(period, state),
+    cashRegister: computeCashRegister(state),
     currentUser: req.auth,
   });
 });

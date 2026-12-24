@@ -51,7 +51,8 @@ Analytics · Administration/AuditLogs · Settings.
 
 **Décision produit :** encaissement **exclusivement en espèces à la livraison** (COD).
 Aucun Mobile Money, aucune carte, aucun agrégateur, aucun prépaiement
-(voir [PAIEMENTS.md](PAIEMENTS.md)).
+(voir [PAIEMENTS.md](PAIEMENTS.md)) et suivi du cash détenu par les livreurs
+via un grand livre signé (voir [CAISSE.md](CAISSE.md)).
 
 - `PaymentMethod` ne contient que `COD` ; les codes historiques
   (`WAVE`, `ORANGE_MONEY`, `MTN_MOMO`, `MOOV_MONEY`) restent lisibles via
@@ -67,6 +68,11 @@ Aucun Mobile Money, aucune carte, aucun agrégateur, aucun prépaiement
 - L'entité `CashCollection` (ex-`PaymentRecord`) porte `courierId` (livreur en
   charge) et `receivedBy` (qui a physiquement reçu les espèces), prérequis de la
   caisse livreur. Migration SQL : `007_cash_collections_domain.sql`.
+- La caisse livreur (C1) est un **grand livre signé** `CashMovement`
+  (`COLLECT`/`REMIT`/`ADJUST`) : le solde d'un livreur est la somme de ses
+  mouvements, jamais une colonne stockée. Calculs dans
+  `server/lib/cashRegister.ts`, routes dans `server/routes/cash.ts`, interface
+  Logistique › Caisse. Référence : `docs/CAISSE.md`.
 
 ## Décisions clés
 

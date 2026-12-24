@@ -80,6 +80,7 @@ export function DashboardView({
       ['Commandes actives', metrics.totalOrders],
       ['CA commandé (GMV FCFA)', metrics.orderedGmvXof],
       ['Trésorerie encaissée (FCFA)', metrics.cashCollectedXof],
+      ['Cash détenu par les livreurs (FCFA)', metrics.cashInTransitXof],
       ['COD en attente (FCFA)', metrics.pendingCodXof],
       ['Marge commerciale brute (FCFA)', metrics.grossCommercialMarginXof],
       ['Coût fournisseur engagé (FCFA)', metrics.supplierCostCommittedXof],
@@ -349,7 +350,7 @@ export function DashboardView({
           <KpiBlock
             label="Trésorerie réellement encaissée"
             value={formatXOF(metrics.cashCollectedXof)}
-            meta={`COD en attente : ${formatXOF(metrics.pendingCodXof)}`}
+            meta={`Cash en circulation : ${formatXOF(metrics.cashInTransitXof)} · COD à encaisser : ${formatXOF(metrics.pendingCodXof)}`}
             accent={metrics.cashCollectedXof > 0 ? 'text-emerald-700' : 'text-slate-900'}
           />
           <KpiBlock

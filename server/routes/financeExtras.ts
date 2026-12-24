@@ -10,6 +10,7 @@ import {
 import { generateId, loadState, withTransaction } from '../store.ts';
 import { recomputeOrderOverallStatus } from '../engine.ts';
 import { pushAudit } from '../lib/audit.ts';
+import { upsertCollectMovement, upsertRemitMovement } from '../lib/cashRegister.ts';
 import { requirePermission } from '../middleware/auth.ts';
 
 export const financeExtrasRouter = express.Router();
@@ -322,6 +323,14 @@ financeExtrasRouter.post('/reconciliations/confirm', requirePermission('finance'
               pay.status = 'REMITTED';
             } else if (pay.collectedAmountXof > 0) {
               pay.status = 'PARTIAL';
+            }
+
+            // Caisse livreur : un rapprochement vaut remise constatée.
+            if (pay.courierId && pay.collectedAmountXof > 0) {
+              upsertCollectMovement(state, pay, req.auth!.displayName, now);
+              if (pay.status === 'REMITTED') {
+                upsertRemitMovement(state, pay, req.auth!.displayName, now);
+              }
             }
 
             if (delta > 0) {

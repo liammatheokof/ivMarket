@@ -76,3 +76,37 @@ test('migration 007 — bascule du domaine caisse (collector_name → received_b
   assert.match(sql, /lower\(btrim\(collector_name\)\) IN \('', 'à assigner', 'non assigné', 'non assigne'\)/);
   assert.match(sql, /ALTER COLUMN received_by DROP NOT NULL/);
 });
+
+test('migration 008 — caisse livreur : grand livre signé + plafond, non destructif', () => {
+  const sql = getMigrationSql('008');
+  assert.ok(sql.length > 1000, 'Expected migration 008 SQL content to be populated');
+
+  // Non destructif et rejouable
+  assert.doesNotMatch(sql, /\bDROP\s+TABLE\b/i);
+  assert.doesNotMatch(sql, /\bTRUNCATE\b/i);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.cash_movements/);
+  assert.match(sql, /ADD COLUMN IF NOT EXISTS cash_limit_xof INTEGER NOT NULL DEFAULT 100000/);
+
+  // Grand livre signé, types contrôlés
+  assert.match(sql, /type TEXT NOT NULL CHECK \(type IN \('COLLECT', 'REMIT', 'ADJUST'\)\)/);
+  assert.match(sql, /amount_xof INTEGER NOT NULL CHECK \(amount_xof <> 0\)/);
+  assert.match(sql, /payment_id TEXT REFERENCES public\.payments\(id\) ON DELETE SET NULL/);
+
+  // Idempotence de la reprise : un seul COLLECT / REMIT par encaissement
+  assert.match(sql, /CREATE UNIQUE INDEX IF NOT EXISTS uq_cash_movements_payment_type/);
+
+  // RLS : staff en lecture, finance en écriture, livreur sur sa caisse
+  assert.match(sql, /ALTER TABLE public\.cash_movements ENABLE ROW LEVEL SECURITY;/);
+  assert.match(sql, /CREATE POLICY cash_movements_read_staff ON public\.cash_movements/);
+  assert.match(sql, /courier_id = public\.current_courier_id\(\)/);
+  assert.match(sql, /CREATE POLICY cash_movements_write_finance ON public\.cash_movements/);
+
+  // Grand livre immuable : correction par ADJUST, jamais par réécriture
+  assert.match(sql, /FOR UPDATE USING \(false\) WITH CHECK \(false\)/);
+  assert.match(sql, /FOR DELETE USING \(false\)/);
+
+  // Reprise historique des encaissements existants
+  assert.match(sql, /ON CONFLICT \(id\) DO NOTHING/);
+  assert.match(sql, /'cm-' \|\| p\.id \|\| '-collect'/);
+  assert.match(sql, /'cm-' \|\| p\.id \|\| '-remit'/);
+});

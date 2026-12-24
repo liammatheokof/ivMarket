@@ -17,6 +17,7 @@ const ENTITY_TYPES: AuditLog['entityType'][] = [
   'ORDER',
   'SUB_ORDER',
   'PAYMENT',
+  'CASH',
   'SETTLEMENT',
   'EXPENSE',
   'REFUND',

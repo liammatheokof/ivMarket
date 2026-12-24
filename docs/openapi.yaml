@@ -97,6 +97,166 @@ paths:
       responses:
         '200':
           description: Service opérationnel (environnement, XOF, Africa/Abidjan, supabaseActive)
+  /cash/overview:
+    get:
+      tags: [Caisse]
+      operationId: getCashOverview
+      summary: Caisse livreur temps réel (solde, plafond, ancienneté du cash)
+      parameters:
+        - name: staleAfterHours
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: >-
+            Solde par livreur (somme du grand livre `cashMovements`), dépassements
+            de plafond, encaissements détenus depuis plus du seuil, derniers mouvements.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /cash/movements:
+    get:
+      tags: [Caisse]
+      operationId: getCashMovements
+      summary: Journal des mouvements de caisse (COLLECT / REMIT / ADJUST)
+      parameters:
+        - name: courierId
+          in: query
+          schema:
+            type: string
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [COLLECT, REMIT, ADJUST]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        '200':
+          description: Mouvements filtrés, solde courant du livreur et compteur
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /cash/remittances:
+    post:
+      tags: [Caisse]
+      operationId: createCashRemittance
+      summary: Remise d'espèces au bureau (droit finance)
+      description: >-
+        Crée un ou plusieurs mouvements `REMIT` (montants négatifs) et solde les
+        encaissements détenus les plus anciens en premier. Le montant omis vaut
+        solde intégral du livreur.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Remise enregistrée (mouvements, solde avant/après, encaissements soldés)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Livreur introuvable
+  /cash/adjustments:
+    post:
+      tags: [Caisse]
+      operationId: createCashAdjustment
+      summary: Ajustement de caisse motivé (droit finance)
+      description: >-
+        Mouvement `ADJUST` signé (positif = entrée, négatif = sortie). Motif
+        obligatoire ; une caisse ne peut pas devenir négative.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Ajustement enregistré (solde avant/après)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Livreur introuvable
+  /couriers/{id}/cash-limit:
+    patch:
+      tags: [Caisse]
+      operationId: updateCourierCashLimit
+      summary: Plafond d'espèces transportées par un livreur (droit logistique)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cashLimitXof]
+              properties:
+                cashLimitXof:
+                  type: integer
+                  minimum: 0
+                  description: Plafond en FCFA (0 = illimité)
+      responses:
+        '200':
+          description: Livreur mis à jour
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Livreur introuvable
+  /cash/settings:
+    patch:
+      tags: [Caisse]
+      operationId: updateCashSettings
+      summary: Seuil d'alerte « espèces détenues » (droit finance)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [staleAfterHours]
+              properties:
+                staleAfterHours:
+                  type: integer
+                  minimum: 1
+                  maximum: 720
+      responses:
+        '200':
+          description: Seuil mis à jour
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /supabase/status:
     get:
       tags: [Système]
@@ -119,7 +279,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: ['001', '002', '003', '004', '005', '006', '007']
+            enum: ['001', '002', '003', '004', '005', '006', '007', '008']
             default: '001'
       responses:
         '200':

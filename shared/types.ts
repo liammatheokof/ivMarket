@@ -242,6 +242,88 @@ export interface Courier {
   communes: string[];
   isActive: boolean;
   notes: string;
+  /**
+   * Plafond d'espèces que le livreur peut détenir avant remise obligatoire
+   * (FCFA). `0` = pas de plafond. Alimente l'alerte « caisse livreur ».
+   */
+  cashLimitXof?: number;
+}
+
+export type CashMovementType = 'COLLECT' | 'REMIT' | 'ADJUST';
+
+export const CASH_MOVEMENT_LABELS: Record<CashMovementType, string> = {
+  COLLECT: 'Encaissement',
+  REMIT: 'Remise en caisse',
+  ADJUST: 'Ajustement',
+};
+
+/**
+ * Mouvement de caisse livreur — grand livre du cash physique.
+ *
+ * `amountXof` est **signé** : positif = espèces entrées dans la caisse du
+ * livreur (encaissement client, correction en hausse), négatif = espèces
+ * sorties (remise au bureau, retenue/correction en baisse).
+ *
+ * Le solde d'un livreur est la somme de ses mouvements : c'est la seule source
+ * de vérité du cash qu'il détient réellement (docs/CAISSE.md).
+ */
+export interface CashMovement {
+  id: string;
+  courierId: string;
+  type: CashMovementType;
+  /** Montant signé, jamais nul. */
+  amountXof: number;
+  /** Encaissement d'origine (null pour une remise globale ou un ajustement). */
+  paymentId: string | null;
+  orderReference: string | null;
+  /** Référence du bordereau de remise ou du reçu de caisse. */
+  reference: string;
+  note: string;
+  /** Personne ayant enregistré le mouvement (back-office). */
+  actor: string;
+  occurredAt: string;
+  createdAt: string;
+}
+
+/** Position de caisse d'un livreur, calculée à la volée depuis les mouvements. */
+export interface CourierCashPosition {
+  courierId: string;
+  courierName: string;
+  phone: string;
+  isActive: boolean;
+  /** Espèces détenues = somme des mouvements. */
+  balanceXof: number;
+  collectedXof: number;
+  remittedXof: number;
+  adjustmentsXof: number;
+  cashLimitXof: number;
+  /** Montant au-delà du plafond (0 si dans les limites). */
+  overLimitXof: number;
+  isOverLimit: boolean;
+  /** Date du plus ancien encaissement encore détenu (null si caisse vide). */
+  oldestHeldAt: string | null;
+  heldHours: number | null;
+  /** Espèces détenues depuis plus de `staleAfterHours`. */
+  isStale: boolean;
+  heldPaymentsCount: number;
+  lastMovementAt: string | null;
+}
+
+export interface CashRegisterOverview {
+  generatedAt: string;
+  /** Seuil d'alerte « cash détenu trop longtemps » (heures). */
+  staleAfterHours: number;
+  totals: {
+    balanceXof: number;
+    collectedXof: number;
+    remittedXof: number;
+    adjustmentsXof: number;
+    overLimitCount: number;
+    staleCount: number;
+    couriersWithCash: number;
+  };
+  couriers: CourierCashPosition[];
+  movements: CashMovement[];
 }
 
 export interface OrderItem {
@@ -541,7 +623,7 @@ export interface AuditLog {
   actor: string;
   role: RoleCode;
   action: string;
-  entityType: 'SUPPLIER' | 'PRODUCT' | 'OFFER' | 'INVENTORY' | 'ORDER' | 'SUB_ORDER' | 'PAYMENT' | 'SETTLEMENT' | 'EXPENSE' | 'REFUND' | 'RECONCILIATION' | 'SETTINGS' | 'CATEGORY' | 'BRAND' | 'USER';
+  entityType: 'SUPPLIER' | 'PRODUCT' | 'OFFER' | 'INVENTORY' | 'ORDER' | 'SUB_ORDER' | 'PAYMENT' | 'CASH' | 'SETTLEMENT' | 'EXPENSE' | 'REFUND' | 'RECONCILIATION' | 'SETTINGS' | 'CATEGORY' | 'BRAND' | 'USER';
   entityId: string;
   summary: string;
   beforeValue: string | null;
@@ -1119,6 +1201,8 @@ export interface AppSettings {
   enabledPaymentMethods: PaymentMethod[];
   multiSupplierShippingRule: 'PER_SUBORDER' | 'GROUPED_FLAT';
   returnPolicyDays: number;
+  /** Seuil d'alerte « espèces détenues par un livreur » (heures, défaut 24). */
+  cashHeldAlertHours?: number;
   activeDemoRole: RoleCode;
   attributionRules?: AttributionRules;
   marketplaceCms?: MarketplaceCmsConfig;
@@ -1154,6 +1238,8 @@ export interface DatabaseState {
   orders: Order[];
   subOrders: SupplierSubOrder[];
   payments: CashCollection[];
+  /** Grand livre du cash physique détenu par les livreurs (chantier C1). */
+  cashMovements: CashMovement[];
   settlements: SupplierSettlement[];
   expenses: ExpenseRecord[];
   refunds?: RefundRecord[];
@@ -1204,6 +1290,8 @@ export interface DashboardMetrics {
   productSalesXof: number;
   cashCollectedXof: number;
   cashRemittedXof: number;
+  /** Espèces encaissées mais pas encore remises au bureau (caisse livreurs). */
+  cashInTransitXof: number;
   pendingCodXof: number;
   supplierCostCommittedXof: number;
   supplierDuePayableXof: number;

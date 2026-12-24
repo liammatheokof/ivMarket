@@ -37,7 +37,9 @@ export function FinanceView({
     /** Livreur en charge de l'encaissement (base de la caisse livreur, chantier C1). */
     courierId: '',
     reference: '',
-    markRemitted: true,
+    // Par défaut le cash reste dans la caisse du livreur : la remise est un
+    // acte distinct (onglet Logistique > Caisse), tracé dans le grand livre.
+    markRemitted: false,
     note: '',
   });
 
@@ -136,7 +138,7 @@ export function FinanceView({
       receivedBy: pay.receivedBy || courier?.name || '',
       courierId: pay.courierId || '',
       reference: pay.reference.startsWith('COD-') ? `CASH-${pay.orderReference.slice(-3)}` : pay.reference,
-      markRemitted: true,
+      markRemitted: false,
       note: '',
     });
   };
@@ -834,8 +836,12 @@ export function FinanceView({
                 checked={collectForm.markRemitted}
                 onChange={(e) => setCollectForm({ ...collectForm, markRemitted: e.target.checked })}
               />
-              Fonds effectivement reversés en caisse / compte principal
+              Le livreur a remis les espèces au bureau dans la foulée
             </label>
+            <p className="text-[11px] text-slate-500 -mt-2">
+              Décoché (recommandé) : le cash reste dans la caisse du livreur jusqu’à la remise,
+              visible dans Logistique › Caisse.
+            </p>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setCollectPay(null)} className="px-4 py-2 rounded-md border border-slate-300 text-xs font-medium">
                 Annuler

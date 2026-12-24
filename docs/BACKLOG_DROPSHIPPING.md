@@ -69,7 +69,7 @@ devenir un **système de caisse** avant d'être une boutique.
 | Montant remis par le client / rendu de monnaie saisis | ✅ | `cashTenderedXof`, `changeDueXof` (checkout) |
 | Saisie de l'encaissement | ⚠️ **manuelle, par la finance** | `POST /payments/:id/collect` (`finance.ts:13`) |
 | Encaissement déclenché par la livraison | ❌ | Le livreur valide code + preuve (`portals.ts:573`) mais **ne déclare pas le cash** |
-| Caisse par livreur (solde, plafond, mouvements) | ❌ | Aucune entité de caisse ; `CashCollection` porte désormais `courierId` + `receivedBy`, mais pas encore de solde ni de plafond (C1) |
+| Caisse par livreur (solde, plafond, mouvements) | ✅ | Grand livre `cashMovements` + plafond + alertes (C1) |
 | Remise / clôture de caisse (Z, bordereau, banque) | ❌ | `remittedAt` posé par défaut (`markRemitted: true`, `finance.ts:20`) |
 | Écart de caisse, manquant, retenue | ⚠️ partiel | `varianceXof` existe (`shared/types.ts:381`) mais aucun workflow |
 | Reçu client / preuve d'encaissement | ❌ | 0 occurrence d'`invoice` ; preuve = photo de livraison |
@@ -131,16 +131,33 @@ de reconstruire.
 
 ### 🌊 Vague 1 — Le socle cash (3–4 semaines) · **le vrai moteur de la plateforme**
 
-#### **C1 · Caisse livreur temps réel** — 6–8 j
+#### **C1 · Caisse livreur temps réel** — ✅ **FAIT le 24/12/2026**
+
+> **Implémenté** (référence produit : `docs/CAISSE.md`) :
+> - grand livre `cashMovements` : `COLLECT` / `REMIT` / `ADJUST`, montants **signés**, solde
+>   livreur = Σ mouvements (jamais éditable) — pas d'entité de solde dénormalisée ;
+> - `Courier.cashLimitXof` (plafond transporté, 0 = illimité) + seuil global
+>   `settings.cashHeldAlertHours` (24 h) ;
+> - API `/cash/overview`, `/cash/movements`, `/cash/remittances`, `/cash/adjustments`,
+>   `PATCH /couriers/:id/cash-limit`, `PATCH /cash/settings` ;
+> - remise ventilée FIFO par encaissement (un `REMIT` par encaissement soldé), ajustement
+>   motivé obligatoire, caisse jamais négative ;
+> - onglet **Logistique › Caisse** (soldes, jauge de plafond, ancienneté, remise/ajustement/plafond,
+>   journal des mouvements), 2 alertes dans la cloche, KPI `cashInTransitXof` au dashboard ;
+> - `markRemitted` passe à **false** par défaut : un encaissement laisse le cash dans la caisse
+>   du livreur jusqu'à remise explicite ;
+> - reprise historique idempotente (`migrateCashMovements`) + migration
+>   `008_courier_cash_register.sql` ;
+> - **10 tests dédiés** `tests/cash-register.test.ts` + 1 test de migration.
+>
+> **Reste à faire en C1-bis (si besoin produit) :** blocage *automatique* de l'assignation
+> d'une nouvelle course quand le plafond est dépassé (aujourd'hui alerte + badge, la
+> décision reste humaine) ; fonds de caisse initial (`floatXof`) et suspension de compte.
+
+##### Détail initial du chantier
 - **Objectif :** savoir à tout instant combien d'espèces chaque livreur détient et depuis quand.
-- **À construire :**
-  - entité `CourierCashAccount` : `courierId`, `floatXof` (fonds de caisse initial), `cashInHandXof`, `cashLimitXof`, `status` (`OPEN`/`SUSPENDED`), `lastClosingAt` ;
-  - table `CashMovements` : type (`COLLECTION`, `REMITTANCE`, `EXPENSE`, `ADVANCE`, `SHORTAGE`, `OVERAGE`, `REFUND`), montant, référence, pièce jointe, acteur, horodatage, `idempotencyKey` ;
-  - solde recalculé par somme des mouvements (jamais éditable à la main) ;
-  - **plafond de cash transporté** : au-delà, la plateforme bloque l'assignation de nouvelles courses jusqu'à remise ;
-  - vue back-office « Caisses » : par livreur, solde, ancienneté du plus vieux cash, plafond, alerte.
 - **Réutiliser :** `CashCollection` (`courierId`, `receivedBy`, `varianceXof`), `engine.ts` (KPI COD déjà calculés l. 484).
-- **Critères :** solde livreur = Σ mouvements (test) ; un livreur au plafond ne peut plus être assigné ; l'ancienneté du cash est visible et alertée > 24 h.
+- **Critères :** solde livreur = Σ mouvements (test) ; l'ancienneté du cash est visible et alertée > 24 h.
 
 #### **C2 · Encaissement intégré à la livraison (une seule action)** — 3–4 j
 - **Objectif :** celui qui prend l'argent est celui qui le déclare.

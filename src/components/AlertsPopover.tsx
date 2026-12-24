@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, AlertTriangle, Clock, Store, PackageCheck, Wallet, ArrowRight } from 'lucide-react';
+import { Bell, AlertTriangle, Clock, Store, PackageCheck, Wallet, ArrowRight, ShieldAlert } from 'lucide-react';
 import { formatXOF } from '../../shared/types.ts';
 import type { BootstrapPayload } from '../lib/api.ts';
 import type { NavKey } from './AppShell.tsx';
@@ -123,6 +123,41 @@ export function AlertsPopover({
         icon: PackageCheck,
         onClick: () => {
           onNavigate('catalog');
+          setOpen(false);
+        },
+      });
+    }
+
+    const cash = data.cashRegister;
+    if (cash && cash.totals.overLimitCount > 0) {
+      const over = cash.couriers.filter((c) => c.isOverLimit);
+      list.push({
+        id: 'cash-over-limit',
+        severity: 'critical',
+        title: `${cash.totals.overLimitCount} livreur(s) au-dessus du plafond de caisse`,
+        detail: over
+          .map((c) => `${c.courierName} : ${formatXOF(c.balanceXof)} détenus`)
+          .join(' · '),
+        icon: ShieldAlert,
+        onClick: () => {
+          onNavigate('logistics', 'CASH');
+          setOpen(false);
+        },
+      });
+    }
+
+    if (cash && cash.totals.staleCount > 0) {
+      const stale = cash.couriers.filter((c) => c.isStale);
+      list.push({
+        id: 'cash-stale',
+        severity: 'warning',
+        title: `${cash.totals.staleCount} caisse(s) livreur > ${cash.staleAfterHours} h`,
+        detail: stale
+          .map((c) => `${c.courierName} : ${formatXOF(c.balanceXof)} depuis ${Math.round(c.heldHours ?? 0)} h`)
+          .join(' · '),
+        icon: Clock,
+        onClick: () => {
+          onNavigate('logistics', 'CASH');
           setOpen(false);
         },
       });

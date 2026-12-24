@@ -66,6 +66,7 @@ const EXPECTED_TABLES = [
   "orders",
   "supplier_orders",
   "payments",
+  "cash_movements",
   "supplier_settlements",
   "expenses",
   "financial_ledger",
@@ -87,10 +88,12 @@ export function getSupabaseClient(): SupabaseClient | null {
 }
 
 export function getMigrationSql(
-  file: "001" | "002" | "003" | "004" | "005" | "006" | "007" = "001",
+  file: "001" | "002" | "003" | "004" | "005" | "006" | "007" | "008" = "001",
 ): string {
   const filename =
-    file === "007"
+    file === "008"
+      ? "008_courier_cash_register.sql"
+      : file === "007"
       ? "007_cash_collections_domain.sql"
       : file === "006"
       ? "006_security_rls_hardening_and_missing_tables.sql"
@@ -491,6 +494,7 @@ function buildSyncSteps(state: DatabaseState): SyncStep[] {
         communes: c.communes,
         is_active: c.isActive,
         notes: c.notes,
+        cash_limit_xof: c.cashLimitXof ?? null,
       })),
     },
     {
@@ -573,6 +577,23 @@ function buildSyncSteps(state: DatabaseState): SyncStep[] {
         verified_by: p.verifiedBy,
         note: p.note,
         created_at: p.createdAt,
+      })),
+    },
+    {
+      key: "cashMovements",
+      table: "cash_movements",
+      rows: (state.cashMovements || []).map((m) => ({
+        id: m.id,
+        courier_id: m.courierId,
+        type: m.type,
+        amount_xof: m.amountXof,
+        payment_id: m.paymentId,
+        order_reference: m.orderReference,
+        reference: m.reference,
+        note: m.note,
+        actor: m.actor,
+        occurred_at: m.occurredAt,
+        created_at: m.createdAt,
       })),
     },
     {
@@ -692,8 +713,12 @@ export async function syncStateToSupabase(
       .from(step.table)
       .upsert(step.rows, { onConflict: "id" });
     if (error) {
+      const hint =
+        step.table === "cash_movements"
+          ? " Appliquez la migration 008 (supabase/migrations/008_courier_cash_register.sql)."
+          : "";
       throw new Error(
-        `Erreur synchronisation table ${step.table} : ${error.message}`,
+        `Erreur synchronisation table ${step.table} : ${error.message}.${hint}`,
       );
     }
   }
@@ -753,6 +778,7 @@ export async function loadStateFromSupabase(): Promise<DatabaseState | null> {
     ordRes,
     subRes,
     payRes,
+    cashRes,
     settRes,
     expRes,
     ledRes,
@@ -776,6 +802,13 @@ export async function loadStateFromSupabase(): Promise<DatabaseState | null> {
       .select("*")
       .order("created_at", { ascending: false }),
     sb.from("payments").select("*").order("created_at", { ascending: false }),
+    // Table ajoutée par la migration 008 : son absence (schéma antérieur) ne
+    // doit pas empêcher le chargement du reste de la base.
+    sb
+      .from("cash_movements")
+      .select("*")
+      .order("occurred_at", { ascending: false })
+      .then((r) => (r.error ? { data: [], error: r.error } : r)),
     sb
       .from("supplier_settlements")
       .select("*")
@@ -924,6 +957,8 @@ export async function loadStateFromSupabase(): Promise<DatabaseState | null> {
       communes: c.communes || [],
       isActive: c.is_active,
       notes: c.notes,
+      cashLimitXof:
+        typeof c.cash_limit_xof === "number" ? c.cash_limit_xof : undefined,
     })),
     orders: (ordRes.data || []).map((o) => ({
       id: o.id,
@@ -975,6 +1010,19 @@ export async function loadStateFromSupabase(): Promise<DatabaseState | null> {
       history: s.history || [],
       createdAt: s.created_at,
       updatedAt: s.updated_at,
+    })),
+    cashMovements: (cashRes.data || []).map((m) => ({
+      id: m.id,
+      courierId: m.courier_id,
+      type: m.type,
+      amountXof: m.amount_xof,
+      paymentId: m.payment_id ?? null,
+      orderReference: m.order_reference ?? null,
+      reference: m.reference,
+      note: m.note || "",
+      actor: m.actor,
+      occurredAt: m.occurred_at,
+      createdAt: m.created_at ?? m.occurred_at,
     })),
     payments: (payRes.data || []).map((p) => ({
       id: p.id,

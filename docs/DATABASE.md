@@ -20,10 +20,12 @@
 | 005 | `005_portals_rls_isolation.sql` | `current_supplier_id()`/`current_courier_id()`, isolation stricte des portails |
 | 006 | `006_security_rls_hardening_and_missing_tables.sql` | Durcissement RLS, triggers append-only, tables manquantes (customers, reviews, newsletter, sessions révoquées…) |
 | 007 | `007_cash_collections_domain.sql` | Domaine caisse : `payments.collector_name` → `received_by`, ajout de `courier_id`, rattachement des livreurs, index de caisse |
+| 008 | `008_courier_cash_register.sql` | Caisse livreur : table `cash_movements` (grand livre signé COLLECT/REMIT/ADJUST), `couriers.cash_limit_xof`, RLS + immuabilité, reprise des encaissements |
 
 État vérifié le 24/12/2026 sur le projet `eMarketIvoire` (qrrphnqyiiuvebsostei) :
-25 tables, RLS active sur 25/25, migrations **001 → 005 appliquées** (006 et 007 restant à
-appliquer), 0 ligne métier (base prête mais vide).
+25 tables (26 avec `cash_movements` après la migration 008), RLS active sur 25/25,
+migrations **001 → 005 appliquées** (006, 007 et 008 restant à appliquer), 0 ligne métier
+(base prête mais vide).
 
 ## Entités principales
 
@@ -32,7 +34,7 @@ appliquer), 0 ligne métier (base prête mais vide).
 - **Catalogue** : categories, brands, products, product_variants, product_images, supplier_offers
 - **Stock** : inventory events (utilisateur, motif, quantités avant/après), alertes
 - **Commandes** : orders, order_items, supplier_suborders (+ historique, preuves, retours, litiges)
-- **Caisse** : `payments` (encaissements espèces — entité `CashCollection` : `received_by`, `courier_id`, `variance_xof`), refunds, reconciliations
+- **Caisse** : `payments` (encaissements espèces — entité `CashCollection` : `received_by`, `courier_id`, `variance_xof`), `cash_movements` (grand livre du cash détenu par les livreurs, montants signés — voir `docs/CAISSE.md`), refunds, reconciliations
 - **Finance** : supplier_settlements, expenses, financial_ledger_entries
 - **Logistique** : delivery_zones, couriers
 - **Communication** : communications (WhatsApp assisté, journalisé)

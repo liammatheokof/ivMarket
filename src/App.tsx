@@ -85,6 +85,7 @@ export default function App() {
   const [activeNav, setActiveNav] = useState<NavKey>('dashboard');
   const [orderFilterHint, setOrderFilterHint] = useState<string>('ALL');
   const [catalogSubHint, setCatalogSubHint] = useState<'PRODUCTS' | 'STOCKS' | 'CATEGORIES'>('PRODUCTS');
+  const [logisticsSubHint, setLogisticsSubHint] = useState<string>('RUNS');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const switchSurface = useCallback((next: AppSurface) => {
@@ -197,6 +198,7 @@ export default function App() {
   const handleNavigate = (tab: NavKey, filterHint?: string) => {
     if (tab === 'orders') setOrderFilterHint(filterHint || 'ALL');
     if (tab === 'catalog') setCatalogSubHint(filterHint === 'STOCKS' ? 'STOCKS' : 'PRODUCTS');
+    if (tab === 'logistics' && filterHint) setLogisticsSubHint(filterHint);
     setActiveNav(tab);
   };
 
@@ -360,7 +362,9 @@ export default function App() {
                 {activeNav === 'orders' && (
                   <OrdersView data={data} onRefresh={loadData} notify={notify} initialFilter={orderFilterHint} />
                 )}
-                {activeNav === 'logistics' && <LogisticsView data={data} onRefresh={loadData} notify={notify} />}
+                {activeNav === 'logistics' && (
+                  <LogisticsView data={data} onRefresh={loadData} notify={notify} initialSubTab={logisticsSubHint} />
+                )}
                 {activeNav === 'finance' && <FinanceView data={data} onRefresh={loadData} notify={notify} />}
                 {activeNav === 'cms' && (
                   <CmsView

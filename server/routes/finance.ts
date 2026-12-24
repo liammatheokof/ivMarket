@@ -6,6 +6,7 @@ import { recomputeOrderOverallStatus } from '../engine.ts';
 import { escapeCsvCell, pushAudit } from '../lib/audit.ts';
 import { requirePermission } from '../middleware/auth.ts';
 import { financeExtrasRouter } from './financeExtras.ts';
+import { upsertCollectMovement, upsertRemitMovement } from '../lib/cashRegister.ts';
 
 export const financeRouter = express.Router();
 financeRouter.use(financeExtrasRouter);
@@ -18,7 +19,11 @@ financeRouter.post('/payments/:id/collect', requirePermission('finance'), async 
     /** Livreur en charge de l'encaissement (optionnel : remise au bureau). */
     courierId: z.string().trim().max(60).nullable().optional().default(null),
     reference: z.string().min(2).max(80),
-    markRemitted: z.boolean().optional().default(true),
+    /**
+     * Les fonds sont-ils déjà remis au bureau ? Par défaut NON : un encaissement
+     * laisse du cash dans la caisse du livreur jusqu'à la remise (chantier C1).
+     */
+    markRemitted: z.boolean().optional().default(false),
     note: z.string().max(240).optional().default(''),
     /** @deprecated Ancien nom du champ — accepté temporairement pour les clients existants. */
     collectorName: z.string().trim().max(120).optional(),
@@ -76,6 +81,15 @@ financeRouter.post('/payments/:id/collect', requirePermission('finance'), async 
               ? 'REMITTED'
               : 'COLLECTED';
       if (pay.status === 'REMITTED') pay.remittedAt = now;
+
+      // Grand livre de caisse livreur : le cash encaissé entre dans sa caisse,
+      // et n'en sort que par une remise explicite (docs/CAISSE.md).
+      if (pay.courierId && pay.collectedAmountXof > 0) {
+        upsertCollectMovement(state, pay, req.auth!.displayName, now);
+        if (pay.status === 'REMITTED') {
+          upsertRemitMovement(state, pay, req.auth!.displayName, now);
+        }
+      }
 
       if (delta > 0) {
         state.ledger.unshift({

@@ -1,6 +1,7 @@
 import type {
   AttributionCandidate,
   Brand,
+  CashRegisterOverview,
   DashboardMetrics,
   DatabaseState,
   DeliveryFailureReason,
@@ -209,6 +210,8 @@ export interface BootstrapPayload extends Omit<DatabaseState, 'suppliers' | 'off
   suppliers: EnrichedSupplier[];
   offers: EnrichedOffer[];
   metrics: DashboardMetrics;
+  /** Caisse livreur temps réel (calculée côté serveur, chantier C1). */
+  cashRegister?: CashRegisterOverview;
   currentUser?: AuthUser;
 }
 
@@ -430,6 +433,28 @@ export const api = {
 
   collectPayment: (id: string, payload: Record<string, unknown>) =>
     request(`/api/v1/payments/${id}/collect`, { method: 'POST', body: JSON.stringify(payload) }),
+  cashOverview: (staleAfterHours?: number) =>
+    request(
+      `/api/v1/cash/overview${staleAfterHours ? `?staleAfterHours=${staleAfterHours}` : ''}`
+    ),
+  cashMovements: (courierId?: string, limit = 100) =>
+    request(
+      `/api/v1/cash/movements?limit=${limit}${courierId ? `&courierId=${encodeURIComponent(courierId)}` : ''}`
+    ),
+  createRemittance: (payload: Record<string, unknown>) =>
+    request('/api/v1/cash/remittances', { method: 'POST', body: JSON.stringify(payload) }),
+  createCashAdjustment: (payload: Record<string, unknown>) =>
+    request('/api/v1/cash/adjustments', { method: 'POST', body: JSON.stringify(payload) }),
+  updateCourierCashLimit: (id: string, cashLimitXof: number) =>
+    request(`/api/v1/couriers/${id}/cash-limit`, {
+      method: 'PATCH',
+      body: JSON.stringify({ cashLimitXof }),
+    }),
+  updateCashSettings: (staleAfterHours: number) =>
+    request('/api/v1/cash/settings', {
+      method: 'PATCH',
+      body: JSON.stringify({ staleAfterHours }),
+    }),
   createSettlement: (payload: Record<string, unknown>) =>
     request('/api/v1/settlements', { method: 'POST', body: JSON.stringify(payload) }),
   createExpense: (payload: Record<string, unknown>) =>

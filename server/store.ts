@@ -125,9 +125,79 @@ export function migrateCashCollections(state: DatabaseState): number {
   return migrated;
 }
 
+/**
+ * Reprise historique du grand livre de caisse livreur (C1).
+ *
+ * Les encaissements antérieurs au chantier C1 n'ont pas de mouvement : on en
+ * génère un `COLLECT` (et un `REMIT` si l'encaissement était déjà remis) pour
+ * que le solde d'un livreur = somme de ses mouvements, sans traitement spécial.
+ * Idempotent : la clé (encaissement, type) n'est créée qu'une fois.
+ */
+export function migrateCashMovements(state: DatabaseState): number {
+  if (!Array.isArray(state.cashMovements)) state.cashMovements = [];
+  if (!Array.isArray(state.payments)) return 0;
+  const courierIds = new Set((state.couriers || []).map((c) => c.id));
+  const seen = new Set(
+    state.cashMovements
+      .filter((m) => m.paymentId)
+      .map((m) => `${m.paymentId}:${m.type}`)
+  );
+  let created = 0;
+
+  for (const pay of state.payments) {
+    if (!pay.courierId || !courierIds.has(pay.courierId)) continue;
+    if (!pay.receivedBy || pay.collectedAmountXof <= 0) continue;
+    const occurredAt = pay.collectedAt || pay.createdAt;
+
+    if (!seen.has(`${pay.id}:COLLECT`)) {
+      state.cashMovements.push({
+        id: `cm-${pay.id}-collect`,
+        courierId: pay.courierId,
+        type: 'COLLECT',
+        amountXof: pay.collectedAmountXof,
+        paymentId: pay.id,
+        orderReference: pay.orderReference,
+        reference: pay.reference,
+        note: 'Reprise historique de l’encaissement (chantier C1).',
+        actor: pay.verifiedBy || 'Système',
+        occurredAt,
+        createdAt: occurredAt,
+      });
+      seen.add(`${pay.id}:COLLECT`);
+      created += 1;
+    }
+
+    if (pay.status === 'REMITTED' && pay.remittedAt && !seen.has(`${pay.id}:REMIT`)) {
+      state.cashMovements.push({
+        id: `cm-${pay.id}-remit`,
+        courierId: pay.courierId,
+        type: 'REMIT',
+        amountXof: -pay.collectedAmountXof,
+        paymentId: pay.id,
+        orderReference: pay.orderReference,
+        reference: `REMISE-${pay.reference}`,
+        note: 'Reprise historique de la remise au bureau (chantier C1).',
+        actor: pay.verifiedBy || 'Système',
+        occurredAt: pay.remittedAt,
+        createdAt: pay.remittedAt,
+      });
+      seen.add(`${pay.id}:REMIT`);
+      created += 1;
+    }
+  }
+
+  if (created > 0) {
+    state.cashMovements.sort(
+      (a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime()
+    );
+  }
+  return created;
+}
+
 function ensureCatalogDefaults(state: DatabaseState): DatabaseState {
   enforceCashOnlyPolicy(state);
   migrateCashCollections(state);
+  migrateCashMovements(state);
   if (!Array.isArray(state.brands)) {
     state.brands = [];
   }
@@ -189,6 +259,7 @@ function createEmptyProductionState(): DatabaseState {
     orders: [],
     subOrders: [],
     payments: [],
+    cashMovements: [],
     settlements: [],
     expenses: [],
     refunds: [],

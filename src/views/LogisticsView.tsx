@@ -1,7 +1,27 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { Plus, Phone, Download, Truck, MapPin, Clock, CheckCircle2, Wallet } from 'lucide-react';
-import { PAYMENT_METHOD_LABELS, formatXOF, type PaymentMethodCode } from '../../shared/types.ts';
+import {
+  Plus,
+  Phone,
+  Download,
+  Truck,
+  MapPin,
+  Clock,
+  CheckCircle2,
+  Wallet,
+  AlertTriangle,
+  ArrowDownToLine,
+  ShieldAlert,
+  Settings2,
+} from 'lucide-react';
+import {
+  CASH_MOVEMENT_LABELS,
+  PAYMENT_METHOD_LABELS,
+  formatXOF,
+  type CashMovement,
+  type CourierCashPosition,
+  type PaymentMethodCode,
+} from '../../shared/types.ts';
 import { api, type BootstrapPayload } from '../lib/api.ts';
 import { Modal } from '../components/ModalDrawer.tsx';
 import { OrderStatusText } from '../components/StatusText.tsx';
@@ -15,18 +35,35 @@ import {
   tableRowHover,
 } from '../lib/animations.ts';
 
-type LogisticsTab = 'RUNS' | 'COURIERS' | 'ZONES' | 'COSTS';
+type LogisticsTab = 'RUNS' | 'COURIERS' | 'ZONES' | 'COSTS' | 'CASH';
+
+/** « 26 h », « 3 j 4 h » — ancienneté du cash détenu par un livreur. */
+function formatHeldDuration(hours: number | null): string {
+  if (hours === null || Number.isNaN(hours)) return '—';
+  if (hours < 1) return `${Math.round(hours * 60)} min`;
+  if (hours < 48) return `${Math.round(hours)} h`;
+  const days = Math.floor(hours / 24);
+  const rest = Math.round(hours % 24);
+  return rest > 0 ? `${days} j ${rest} h` : `${days} j`;
+}
 
 export function LogisticsView({
   data,
   onRefresh,
   notify,
+  initialSubTab,
 }: {
   data: BootstrapPayload;
   onRefresh: () => void;
   notify: (type: 'success' | 'error', text: string) => void;
+  /** Onglet ciblé depuis une alerte (ex. « CASH »). */
+  initialSubTab?: string;
 }) {
-  const [subTab, setSubTab] = useState<LogisticsTab>('RUNS');
+  const [subTab, setSubTab] = useState<LogisticsTab>((initialSubTab as LogisticsTab) || 'RUNS');
+
+  useEffect(() => {
+    if (initialSubTab) setSubTab(initialSubTab as LogisticsTab);
+  }, [initialSubTab]);
   const [runFilter, setRunFilter] = useState<'ALL' | 'TO_ASSIGN' | 'PREPARING' | 'IN_TRANSIT'>('ALL');
   const [createOpen, setCreateOpen] = useState(false);
   const [courierForm, setCourierForm] = useState({
@@ -36,6 +73,91 @@ export function LogisticsView({
     communes: 'Plateau, Cocody, Marcory',
     notes: '',
   });
+
+  const [remitOpen, setRemitOpen] = useState(false);
+  const [remitForm, setRemitForm] = useState({ courierId: '', amountXof: '', reference: '', note: '' });
+  const [remitSaving, setRemitSaving] = useState(false);
+  const [limitOpen, setLimitOpen] = useState(false);
+  const [limitForm, setLimitForm] = useState({ courierId: '', cashLimitXof: '' });
+  const [adjustOpen, setAdjustOpen] = useState(false);
+  const [adjustForm, setAdjustForm] = useState({ courierId: '', amountXof: '', reason: '' });
+
+  const cashRegister = data.cashRegister;
+  const cashPositions = useMemo<CourierCashPosition[]>(
+    () => cashRegister?.couriers ?? [],
+    [cashRegister]
+  );
+  const heldCashTotalXof = cashRegister?.totals.balanceXof ?? 0;
+
+  const openRemit = (position: CourierCashPosition) => {
+    setRemitForm({
+      courierId: position.courierId,
+      amountXof: String(position.balanceXof),
+      reference: `REMISE-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`,
+      note: '',
+    });
+    setRemitOpen(true);
+  };
+
+  const openLimit = (position: CourierCashPosition) => {
+    setLimitForm({ courierId: position.courierId, cashLimitXof: String(position.cashLimitXof) });
+    setLimitOpen(true);
+  };
+
+  const openAdjust = (position: CourierCashPosition) => {
+    setAdjustForm({ courierId: position.courierId, amountXof: '', reason: '' });
+    setAdjustOpen(true);
+  };
+
+  const handleRemit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!remitForm.courierId) return;
+    setRemitSaving(true);
+    try {
+      const amount = Number(remitForm.amountXof);
+      await api.createRemittance({
+        courierId: remitForm.courierId,
+        amountXof: Number.isFinite(amount) && amount > 0 ? amount : undefined,
+        reference: remitForm.reference,
+        note: remitForm.note,
+      });
+      notify('success', 'Remise d’espèces enregistrée — caisse livreur mise à jour.');
+      setRemitOpen(false);
+      onRefresh();
+    } catch (err) {
+      notify('error', (err as Error).message);
+    } finally {
+      setRemitSaving(false);
+    }
+  };
+
+  const handleLimit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.updateCourierCashLimit(limitForm.courierId, Number(limitForm.cashLimitXof) || 0);
+      notify('success', 'Plafond de caisse mis à jour.');
+      setLimitOpen(false);
+      onRefresh();
+    } catch (err) {
+      notify('error', (err as Error).message);
+    }
+  };
+
+  const handleAdjust = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.createCashAdjustment({
+        courierId: adjustForm.courierId,
+        amountXof: Number(adjustForm.amountXof),
+        reason: adjustForm.reason,
+      });
+      notify('success', 'Ajustement de caisse enregistré.');
+      setAdjustOpen(false);
+      onRefresh();
+    } catch (err) {
+      notify('error', (err as Error).message);
+    }
+  };
 
   const activeRuns = useMemo(
     () =>
@@ -364,6 +486,7 @@ export function LogisticsView({
           { id: 'RUNS', label: `Courses actives (${activeRuns.length})` },
           { id: 'COURIERS', label: `Livreurs (${data.couriers.length})` },
           { id: 'ZONES', label: `Zones Abidjan (${data.deliveryZones.length})` },
+          { id: 'CASH', label: `Caisse (${heldCashTotalXof > 0 ? formatXOF(heldCashTotalXof) : '0'})` },
           { id: 'COSTS', label: 'Coûts & délais' },
         ].map((t) => (
           <button
@@ -692,6 +815,269 @@ export function LogisticsView({
         </div>
       )}
 
+      {/* CAISSE LIVREUR — cash physique détenu (chantier C1) */}
+      {subTab === 'CASH' && (
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <motion.div whileHover={dashboardCard} className={`rounded-xl p-4 ${ELEVATED_SURFACE}`}>
+              <div className="flex items-center justify-between text-slate-500 text-xs">
+                <span>Cash en circulation</span>
+                <Wallet className="w-4 h-4" />
+              </div>
+              <p className="mt-1.5 text-2xl font-bold font-mono font-tabular text-slate-900">
+                {formatXOF(cashRegister?.totals.balanceXof ?? 0)}
+              </p>
+              <p className="mt-1 text-xs text-slate-500 font-mono">
+                {cashRegister?.totals.couriersWithCash ?? 0} livreur(s) détiennent des espèces
+              </p>
+            </motion.div>
+            <motion.div whileHover={dashboardCard} className={`rounded-xl p-4 ${ELEVATED_SURFACE}`}>
+              <div className="flex items-center justify-between text-slate-500 text-xs">
+                <span>Remis au bureau</span>
+                <ArrowDownToLine className="w-4 h-4" />
+              </div>
+              <p className="mt-1.5 text-2xl font-bold font-mono font-tabular text-teal-700">
+                {formatXOF(cashRegister?.totals.remittedXof ?? 0)}
+              </p>
+              <p className="mt-1 text-xs text-slate-500 font-mono">
+                Encaissé cumulé {formatXOF(cashRegister?.totals.collectedXof ?? 0)}
+              </p>
+            </motion.div>
+            <motion.div whileHover={dashboardCard} className={`rounded-xl p-4 ${ELEVATED_SURFACE}`}>
+              <div className="flex items-center justify-between text-slate-500 text-xs">
+                <span>Plafonds dépassés</span>
+                <ShieldAlert className="w-4 h-4" />
+              </div>
+              <p
+                className={`mt-1.5 text-2xl font-bold font-mono font-tabular ${
+                  (cashRegister?.totals.overLimitCount ?? 0) > 0 ? 'text-red-700' : 'text-slate-900'
+                }`}
+              >
+                {cashRegister?.totals.overLimitCount ?? 0}
+              </p>
+              <p className="mt-1 text-xs text-slate-500 font-mono">Remise immédiate requise</p>
+            </motion.div>
+            <motion.div whileHover={dashboardCard} className={`rounded-xl p-4 ${ELEVATED_SURFACE}`}>
+              <div className="flex items-center justify-between text-slate-500 text-xs">
+                <span>Cash détenu &gt; {cashRegister?.staleAfterHours ?? 24} h</span>
+                <AlertTriangle className="w-4 h-4" />
+              </div>
+              <p
+                className={`mt-1.5 text-2xl font-bold font-mono font-tabular ${
+                  (cashRegister?.totals.staleCount ?? 0) > 0 ? 'text-amber-700' : 'text-slate-900'
+                }`}
+              >
+                {cashRegister?.totals.staleCount ?? 0}
+              </p>
+              <p className="mt-1 text-xs text-slate-500 font-mono">Risque de perte / vol</p>
+            </motion.div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 font-medium">
+                    <th className="text-left px-5 py-3">Livreur</th>
+                    <th className="text-right px-4 py-3">Espèces détenues</th>
+                    <th className="text-left px-4 py-3">Plafond</th>
+                    <th className="text-left px-4 py-3">Plus ancien encaissement</th>
+                    <th className="text-left px-4 py-3">État</th>
+                    <th className="text-right px-5 py-3">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {cashPositions.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-5 py-6 text-center text-xs text-slate-500">
+                        Aucun livreur enregistré — la caisse se remplit dès le premier encaissement.
+                      </td>
+                    </tr>
+                  ) : (
+                    cashPositions.map((position) => {
+                      const usagePct =
+                        position.cashLimitXof > 0
+                          ? Math.min(100, Math.round((position.balanceXof / position.cashLimitXof) * 100))
+                          : 0;
+                      const usageClass = position.isOverLimit
+                        ? 'bg-red-500'
+                        : usagePct >= 80
+                          ? 'bg-amber-500'
+                          : 'bg-emerald-500';
+                      return (
+                        <tr key={position.courierId} className="hover:bg-slate-50">
+                          <td className="px-5 py-3.5">
+                            <p className="font-medium text-slate-900">{position.courierName}</p>
+                            <p className="text-xs text-slate-500 font-mono">
+                              {position.heldPaymentsCount} encaissement(s) non remis
+                            </p>
+                          </td>
+                          <td className="px-4 py-3.5 text-right font-mono font-tabular font-semibold">
+                            <span className={position.balanceXof > 0 ? 'text-slate-900' : 'text-slate-400'}>
+                              {formatXOF(position.balanceXof)}
+                            </span>
+                            {position.overLimitXof > 0 && (
+                              <p className="text-[11px] font-medium text-red-700">
+                                +{formatXOF(position.overLimitXof)} au-delà
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            {position.cashLimitXof > 0 ? (
+                              <>
+                                <div className="w-24 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                                  <div className={`h-full rounded-full ${usageClass}`} style={{ width: `${usagePct}%` }} />
+                                </div>
+                                <span className="text-[11px] text-slate-500 font-mono">
+                                  {formatXOF(position.cashLimitXof)}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="text-[11px] text-slate-500">Illimité</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 text-xs text-slate-700">
+                            {position.oldestHeldAt ? (
+                              <>
+                                <p className="font-mono">{formatHeldDuration(position.heldHours)}</p>
+                                <p className="text-[11px] text-slate-500">
+                                  {new Date(position.oldestHeldAt).toLocaleDateString('fr-FR')}
+                                </p>
+                              </>
+                            ) : (
+                              <span className="text-slate-400">Caisse vide</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <div className="flex flex-wrap gap-1">
+                              {position.isOverLimit && (
+                                <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-50 text-red-700">
+                                  Plafond dépassé
+                                </span>
+                              )}
+                              {position.isStale && (
+                                <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800">
+                                  &gt; {cashRegister?.staleAfterHours ?? 24} h
+                                </span>
+                              )}
+                              {!position.isOverLimit && !position.isStale && position.balanceXof > 0 && (
+                                <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700">
+                                  Dans les limites
+                                </span>
+                              )}
+                              {position.balanceXof <= 0 && (
+                                <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">
+                                  Rien à remettre
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                disabled={position.balanceXof <= 0}
+                                onClick={() => openRemit(position)}
+                                className="px-2.5 py-1 rounded-md bg-teal-700 text-white text-[11px] font-medium hover:bg-teal-800 disabled:bg-slate-200 disabled:text-slate-400"
+                              >
+                                Remise
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openAdjust(position)}
+                                className="px-2.5 py-1 rounded-md border border-slate-300 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                              >
+                                Ajuster
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openLimit(position)}
+                                title="Modifier le plafond de caisse"
+                                className="p-1 rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                              >
+                                <Settings2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="px-5 py-3 border-b border-slate-200">
+              <h3 className="text-sm font-semibold text-slate-900">Derniers mouvements de caisse</h3>
+              <p className="text-xs text-slate-500">
+                Encaissements (entrées), remises (sorties) et ajustements — grand livre signé.
+              </p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 font-medium">
+                    <th className="text-left px-5 py-2.5">Date</th>
+                    <th className="text-left px-4 py-2.5">Livreur</th>
+                    <th className="text-left px-4 py-2.5">Type</th>
+                    <th className="text-left px-4 py-2.5">Référence</th>
+                    <th className="text-right px-4 py-2.5">Montant</th>
+                    <th className="text-left px-5 py-2.5">Enregistré par</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {(cashRegister?.movements ?? []).length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-5 py-6 text-center text-xs text-slate-500">
+                        Aucun mouvement de caisse enregistré.
+                      </td>
+                    </tr>
+                  ) : (
+                    (cashRegister?.movements ?? []).slice(0, 12).map((movement: CashMovement) => {
+                      const courierName =
+                        data.couriers.find((c) => c.id === movement.courierId)?.name ?? movement.courierId;
+                      return (
+                        <tr key={movement.id} className="hover:bg-slate-50">
+                          <td className="px-5 py-2.5 text-xs text-slate-600 font-mono">
+                            {new Date(movement.occurredAt).toLocaleDateString('fr-FR')}
+                          </td>
+                          <td className="px-4 py-2.5 text-xs text-slate-900">{courierName}</td>
+                          <td className="px-4 py-2.5">
+                            <span
+                              className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                movement.type === 'COLLECT'
+                                  ? 'bg-teal-50 text-teal-700'
+                                  : movement.type === 'REMIT'
+                                    ? 'bg-slate-100 text-slate-700'
+                                    : 'bg-amber-50 text-amber-800'
+                              }`}
+                            >
+                              {CASH_MOVEMENT_LABELS[movement.type]}
+                            </span>
+                          </td>
+                          <td className="px-4 py-2.5 text-xs text-slate-600 font-mono">{movement.reference}</td>
+                          <td
+                            className={`px-4 py-2.5 text-right font-mono font-tabular font-semibold ${
+                              movement.amountXof >= 0 ? 'text-teal-700' : 'text-red-700'
+                            }`}
+                          >
+                            {movement.amountXof > 0 ? '+' : ''}
+                            {formatXOF(movement.amountXof)}
+                          </td>
+                          <td className="px-5 py-2.5 text-xs text-slate-500">{movement.actor}</td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* COÛTS PAR FOURNISSEUR & MÉTHODE DE PAIEMENT */}
       {subTab === 'COSTS' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -790,6 +1176,146 @@ export function LogisticsView({
           </div>
         </div>
       )}
+
+
+      <Modal open={remitOpen} onClose={() => setRemitOpen(false)} title="Remise d’espèces au bureau">
+        <form onSubmit={handleRemit} className="space-y-4">
+          <div className="rounded-md bg-teal-50 border border-teal-200 px-3 py-2 text-xs text-teal-900">
+            {cashPositions.find((p) => p.courierId === remitForm.courierId)?.courierName ?? 'Livreur'} détient{' '}
+            <strong className="font-mono">
+              {formatXOF(cashPositions.find((p) => p.courierId === remitForm.courierId)?.balanceXof ?? 0)}
+            </strong>{' '}
+            en espèces. La remise solde les encaissements les plus anciens en premier.
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-xs font-medium text-slate-700">
+              Montant remis (FCFA) *
+              <input
+                required
+                type="number"
+                min={1}
+                value={remitForm.amountXof}
+                onChange={(e) => setRemitForm({ ...remitForm, amountXof: e.target.value })}
+                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+              />
+            </label>
+            <label className="block text-xs font-medium text-slate-700">
+              Référence bordereau *
+              <input
+                required
+                type="text"
+                value={remitForm.reference}
+                onChange={(e) => setRemitForm({ ...remitForm, reference: e.target.value })}
+                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+              />
+            </label>
+          </div>
+          <label className="block text-xs font-medium text-slate-700">
+            Note (optionnel)
+            <textarea
+              rows={2}
+              value={remitForm.note}
+              onChange={(e) => setRemitForm({ ...remitForm, note: e.target.value })}
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              placeholder="Ex. remise partielle, appoint de 5 000 FCFA…"
+            />
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setRemitOpen(false)}
+              className="px-4 py-2 rounded-md border border-slate-300 text-xs font-medium"
+            >
+              Annuler
+            </button>
+            <button
+              type="submit"
+              disabled={remitSaving}
+              className="px-4 py-2 rounded-md bg-teal-700 text-white text-xs font-medium hover:bg-teal-800 disabled:bg-slate-300"
+            >
+              {remitSaving ? 'Enregistrement…' : 'Enregistrer la remise'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={limitOpen} onClose={() => setLimitOpen(false)} title="Plafond de caisse du livreur">
+        <form onSubmit={handleLimit} className="space-y-4">
+          <p className="text-xs text-slate-600">
+            Au-delà de ce plafond, le livreur doit remettre ses espèces. Une alerte apparaît dans la
+            cloche de notifications et dans l’onglet Caisse.
+          </p>
+          <label className="block text-xs font-medium text-slate-700">
+            Plafond (FCFA) — 0 = illimité
+            <input
+              required
+              type="number"
+              min={0}
+              step={1000}
+              value={limitForm.cashLimitXof}
+              onChange={(e) => setLimitForm({ ...limitForm, cashLimitXof: e.target.value })}
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+            />
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setLimitOpen(false)}
+              className="px-4 py-2 rounded-md border border-slate-300 text-xs font-medium"
+            >
+              Annuler
+            </button>
+            <button type="submit" className="px-4 py-2 rounded-md bg-teal-700 text-white text-xs font-medium hover:bg-teal-800">
+              Enregistrer
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={adjustOpen} onClose={() => setAdjustOpen(false)} title="Ajustement de caisse">
+        <form onSubmit={handleAdjust} className="space-y-4">
+          <p className="text-xs text-slate-600">
+            Corrigez un écart constaté sans réécrire l’historique : le motif est obligatoire et
+            l’ajustement reste tracé dans le grand livre.
+          </p>
+          <label className="block text-xs font-medium text-slate-700">
+            Montant signé (FCFA) * — négatif pour retirer des espèces
+            <input
+              required
+              type="number"
+              step={1}
+              value={adjustForm.amountXof}
+              onChange={(e) => setAdjustForm({ ...adjustForm, amountXof: e.target.value })}
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+              placeholder="Ex. -2000 ou 5000"
+            />
+          </label>
+          <label className="block text-xs font-medium text-slate-700">
+            Motif * (min. 5 caractères)
+            <textarea
+              required
+              minLength={5}
+              rows={2}
+              value={adjustForm.reason}
+              onChange={(e) => setAdjustForm({ ...adjustForm, reason: e.target.value })}
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              placeholder="Ex. billet de 10 000 FCFA non remis, erreur de saisie sur CMD-2026-103…"
+            />
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setAdjustOpen(false)}
+              className="px-4 py-2 rounded-md border border-slate-300 text-xs font-medium"
+            >
+              Annuler
+            </button>
+            <button type="submit" className="px-4 py-2 rounded-md bg-amber-600 text-white text-xs font-medium hover:bg-amber-700">
+              Enregistrer l’ajustement
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Nouveau livreur partenaire">
         <form onSubmit={handleCreateCourier} className="space-y-4">

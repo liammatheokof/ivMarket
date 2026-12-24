@@ -1,7 +1,7 @@
 # Tests
 
 ```bash
-npm test   # 52 tests, ~22 s (serveurs réels sur ports 3996-3998)
+npm test   # 63 tests, ~23 s (serveurs réels sur ports 3996-3998)
 ```
 
 ## Suite actuelle
@@ -11,13 +11,14 @@ npm test   # 52 tests, ~22 s (serveurs réels sur ports 3996-3998)
 | `tests/scenarios.test.ts` (7) | Scénarios métier de bout en bout : fournisseur MANUAL sans compte, non-fuite du prix d'achat, bascule fournisseur en cas de rupture, commande → 3 sous-commandes, COD + anti-double règlement, sécurité/RBAC/CSV, retours/litiges/remboursements |
 | `tests/spreadsheet.test.ts` (8) | Parseur/sérialiseur CSV maison + roundtrip XLSX (`read-excel-file`/`write-excel-file`) |
 | `tests/openapi.test.ts` (3) | Anti-dérive : la spec OpenAPI couvre les routes réelles |
+| `tests/cash-register.test.ts` (10) | Caisse livreur : reprise historique idempotente, solde = Σ mouvements, plafond, ancienneté > 24 h, remise FIFO, ajustement motivé, caisse jamais négative |
 | `tests/cash-only.test.ts` (10) | **Décision espèces uniquement** : modèle (`ACTIVE_PAYMENT_METHODS`), seed sans Mobile Money, normalisation au chargement, catalogue à un seul moyen, commande Mobile Money refusée (400), routes de paiement archivées (404), passerelles indisponibles sans `PAYMENTS_LEGACY`, migration `CashCollection` (`collectorName` → `receivedBy` + `courierId`, idempotence) |
 | `tests/payments.test.ts` (6) | Mode **historique** `PAYMENTS_LEGACY=1` : Sandbox sans faux succès, montants non entiers refusés, webhooks non signés rejetés, idempotence, RBAC `/providers` |
 | `tests/http.test.ts` (6) | Intégration HTTP sur serveur réel : santé, catalogue, RBAC (401/403), SPA |
 | `tests/e2e-storefront.test.ts` (3) | E2E boutique : commande invité COD, reçu, suivi, absence de fuite de prix d'achat |
 | `tests/auth.test.ts` (3) | Auth staff, OTP, révocation de session |
 | `tests/proofs.test.ts` (4) | Justificatifs privés : validation, stockage hors public, isolation par rôle, route HTTP |
-| `tests/migrations.test.ts` (2) | Migrations 006 (RLS durcie) et 007 (domaine caisse) : chargeables, non destructives, rejouables |
+| `tests/migrations.test.ts` (3) | Migrations 006 (RLS durcie), 007 (domaine caisse) et 008 (caisse livreur) : chargeables, non destructives, rejouables |
 
 ## Couverture par exigence de la spec (§23)
 

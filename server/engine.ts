@@ -480,6 +480,11 @@ export function computeDashboardMetrics(
   const refundsXof = orders.reduce((sum, o) => sum + o.refundedXof, 0);
 
   const cashCollectedXof = payments.reduce((sum, p) => sum + p.collectedAmountXof, 0);
+  // Espèces encore détenues par les livreurs (grand livre de caisse, chantier C1)
+  const cashInTransit = (st: typeof state) =>
+    (st.cashMovements || [])
+      .filter((m) => st.couriers.some((c) => c.id === m.courierId))
+      .reduce((sum, m) => sum + m.amountXof, 0);
   const cashRemittedXof = payments
     .filter((p) => p.status === 'REMITTED')
     .reduce((sum, p) => sum + p.collectedAmountXof, 0);
@@ -590,6 +595,7 @@ export function computeDashboardMetrics(
     productSalesXof,
     cashCollectedXof,
     cashRemittedXof,
+    cashInTransitXof: cashInTransit(state),
     pendingCodXof,
     supplierCostCommittedXof,
     supplierDuePayableXof,

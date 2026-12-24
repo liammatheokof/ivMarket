@@ -72,6 +72,10 @@ Non destructive et rejouable.
 Interface : la colonne « Encaisseur » devient « Reçu par », la modale d'encaissement propose
 le **livreur en charge** (optionnel) en plus du nom de la personne ayant reçu les espèces.
 
+Depuis le chantier C1 (voir `docs/CAISSE.md`), un encaissement ne vaut plus remise :
+`markRemitted` est à **false** par défaut, le cash reste dans la caisse du livreur
+jusqu'à une remise explicite (Logistique › Caisse).
+
 ---
 
 ## 3. Données historiques (Mobile Money)
