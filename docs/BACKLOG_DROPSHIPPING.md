@@ -70,7 +70,7 @@ devenir un **système de caisse** avant d'être une boutique.
 | Saisie de l'encaissement | ⚠️ **manuelle, par la finance** | `POST /payments/:id/collect` (`finance.ts:13`) |
 | Encaissement déclenché par la livraison | ❌ | Le livreur valide code + preuve (`portals.ts:573`) mais **ne déclare pas le cash** |
 | Caisse par livreur (solde, plafond, mouvements) | ✅ | Grand livre `cashMovements` + plafond + alertes (C1) |
-| Remise / clôture de caisse (Z, bordereau, banque) | ❌ | `remittedAt` posé par défaut (`markRemitted: true`, `finance.ts:20`) |
+| Remise / clôture de caisse (Z, bordereau, banque) | 🟡 | Remise unitaire tracée (C1, `POST /cash/remittances`) ; clôture Z, bordereau signé et dépôt bancaire restent à faire (C3) |
 | Écart de caisse, manquant, retenue | ⚠️ partiel | `varianceXof` existe (`shared/types.ts:381`) mais aucun workflow |
 | Reçu client / preuve d'encaissement | ❌ | 0 occurrence d'`invoice` ; preuve = photo de livraison |
 | Rapprochement | ⚠️ partiel | `ReconciliationRecord`, providers `PaymentMethod \| 'BANK'` (`shared/types.ts:411`) — import de relevé seulement |
@@ -159,13 +159,25 @@ de reconstruire.
 - **Réutiliser :** `CashCollection` (`courierId`, `receivedBy`, `varianceXof`), `engine.ts` (KPI COD déjà calculés l. 484).
 - **Critères :** solde livreur = Σ mouvements (test) ; l'ancienneté du cash est visible et alertée > 24 h.
 
-#### **C2 · Encaissement intégré à la livraison (une seule action)** — 3–4 j
+#### **C2 · Encaissement intégré à la livraison (une seule action)** — ✅ **FAIT le 24/12/2026**
+
+> **Implémenté** (voir `docs/CAISSE.md` §8) :
+> `POST /portals/courier/suborders/:id/deliver` accepte désormais
+> `cashReceivedXof`, `changeGivenXof`, `cashRefused`, `refusalReason` et, dans la même
+> transaction : mise à jour de `CashCollection` (`receivedBy` = livreur, `courierId`,
+> `varianceXof`, `COLLECTED`/`PARTIAL`), mouvement `COLLECT`, écriture
+> `CUSTOMER_PAYMENT`, note d'historique et audit ; la réponse renvoie `cash` + `receipt`.
+>
+> - règle métier : **le cash est dû à la livraison qui solde la commande** (commande
+>   multi-colis → seul le dernier colis encaisse) ;
+> - montant reçu < dû → refus (`400`) sauf déclaration de refus motivée (≥ 5 car.) ;
+>   monnaie rendue plafonnée au trop-perçu ; espèces reçues sans cash dû → `400` ;
+> - portail livreur : bandeau « Espèces que je détiens » (solde, ancienneté, plafond),
+>   section d'encaissement dans la modale de livraison, reçu affiché en notification.
+> - **11 tests dédiés** `tests/delivery-collection.test.ts`.
+
+##### Détail initial du chantier
 - **Objectif :** celui qui prend l'argent est celui qui le déclare.
-- **À faire :** le portail livreur `POST /courier/suborders/:id/deliver` (`portals.ts:573`) devient :
-  `{ code, proofPhoto, cashReceivedXof, changeGivenXof, refused?: boolean, reason? }` →
-  crée le `CashMovement COLLECTION`, met à jour `CashCollection` (`PARTIAL`/`COLLECTED`), recalcule
-  `varianceXof`, écrit le grand livre, et **refuse la clôture** si le montant reçu < attendu sans motif.
-- **Critères :** une livraison COD crée un mouvement de caisse et un reçu ; impossible de livrer sans déclarer le cash (sauf motif « client refus ») ; l'écart est calculé automatiquement.
 - **Impact :** supprime la double saisie et la principale fuite de trésorerie.
 
 #### **C3 · Remise & clôture de caisse (Z journalier)** — 5–7 j
@@ -328,7 +340,7 @@ de reconstruire.
 
 1. **Séparer l'encaissement de la livraison** (deux saisies, deux personnes) → l'argent disparaît entre les deux.
 2. **Ne pas plafonner le cash transporté** → un livreur détient des millions après 3 jours.
-3. **Confondre « collecté » et « remis »** (`markRemitted: true` par défaut aujourd'hui) → fausse trésorerie.
+3. **Confondre « collecté » et « remis »** → fausse trésorerie. Traité en C1 (`markRemitted: false` par défaut, remise explicite).
 4. **Ne pas clôturer tous les jours** → impossible de retrouver la fuite après 1 semaine.
 5. **Payer les fournisseurs avant l'encaissement** → trésorerie négative au premier refus massif.
 6. **Croire que le COD supprime la fraude** → elle change juste de forme (faux « client absent », adresse inventée, sur-encaissement).

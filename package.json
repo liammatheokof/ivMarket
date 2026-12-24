@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test --test-concurrency=1 tests/scenarios.test.ts tests/spreadsheet.test.ts tests/openapi.test.ts tests/payments.test.ts tests/auth.test.ts tests/proofs.test.ts tests/migrations.test.ts tests/http.test.ts tests/e2e-storefront.test.ts tests/cash-only.test.ts tests/cash-register.test.ts"
+    "test": "tsx --test --test-concurrency=1 tests/scenarios.test.ts tests/spreadsheet.test.ts tests/openapi.test.ts tests/payments.test.ts tests/auth.test.ts tests/proofs.test.ts tests/migrations.test.ts tests/http.test.ts tests/e2e-storefront.test.ts tests/cash-only.test.ts tests/cash-register.test.ts tests/delivery-collection.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",

@@ -1,7 +1,7 @@
 # Tests
 
 ```bash
-npm test   # 63 tests, ~23 s (serveurs réels sur ports 3996-3998)
+npm test   # 74 tests, ~25 s (serveurs réels sur ports 3996-3998)
 ```
 
 ## Suite actuelle
@@ -11,6 +11,7 @@ npm test   # 63 tests, ~23 s (serveurs réels sur ports 3996-3998)
 | `tests/scenarios.test.ts` (7) | Scénarios métier de bout en bout : fournisseur MANUAL sans compte, non-fuite du prix d'achat, bascule fournisseur en cas de rupture, commande → 3 sous-commandes, COD + anti-double règlement, sécurité/RBAC/CSV, retours/litiges/remboursements |
 | `tests/spreadsheet.test.ts` (8) | Parseur/sérialiseur CSV maison + roundtrip XLSX (`read-excel-file`/`write-excel-file`) |
 | `tests/openapi.test.ts` (3) | Anti-dérive : la spec OpenAPI couvre les routes réelles |
+| `tests/delivery-collection.test.ts` (11) | Encaissement à la livraison : montant dû sur une commande multi-colis, encaissement complet (caisse + journal + reçu), refus pour montant insuffisant, refus de paiement motivé, monnaie rendue plafonnée, route portail livreur |
 | `tests/cash-register.test.ts` (10) | Caisse livreur : reprise historique idempotente, solde = Σ mouvements, plafond, ancienneté > 24 h, remise FIFO, ajustement motivé, caisse jamais négative |
 | `tests/cash-only.test.ts` (10) | **Décision espèces uniquement** : modèle (`ACTIVE_PAYMENT_METHODS`), seed sans Mobile Money, normalisation au chargement, catalogue à un seul moyen, commande Mobile Money refusée (400), routes de paiement archivées (404), passerelles indisponibles sans `PAYMENTS_LEGACY`, migration `CashCollection` (`collectorName` → `receivedBy` + `courierId`, idempotence) |
 | `tests/payments.test.ts` (6) | Mode **historique** `PAYMENTS_LEGACY=1` : Sandbox sans faux succès, montants non entiers refusés, webhooks non signés rejetés, idempotence, RBAC `/providers` |

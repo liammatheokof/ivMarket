@@ -119,10 +119,43 @@ HTTP (solde, marquage FIFO, refus si caisse vide ou montant trop élevé),
 ajustement motivé, plafond. `tests/migrations.test.ts` vérifie en plus la
 migration 008 (non destructive, grand livre signé, RLS, immuabilité).
 
-## 8. Hors périmètre (chantiers suivants)
+## 8. Encaissement à la livraison (C2)
 
-- C2 : encaissement au moment de la livraison (portail livreur — aujourd'hui le
-  cash n'y est pas capturé).
+Le portail livreur ne confirme plus une livraison « à vide » : `POST
+/portals/courier/suborders/:id/deliver` porte l'encaissement.
+
+| Champ | Sens |
+|---|---|
+| `cashReceivedXof` | Espèces remises par le client |
+| `changeGivenXof` | Monnaie rendue ; le livreur conserve le **net** |
+| `cashRefused` + `refusalReason` | Client qui ne paie pas : livraison possible, encaissement non soldé, motif obligatoire |
+| `confirmationCode` | Code à 4 chiffres remis au client (inchangé) |
+
+Règles appliquées :
+
+- **le cash est dû à la livraison qui solde la commande** : sur une commande
+  multi-colis, seul le dernier colis à livrer déclenche l'encaissement (sinon le
+  client paierait plusieurs fois) ;
+- montant reçu < dû → `400` avec le manque exact ; seule une déclaration de
+  refus (motif ≥ 5 caractères) permet de livrer sans encaisser ;
+- monnaie rendue > trop-perçu → `400` ;
+- espèces reçues sur une livraison sans cash dû → `400` ;
+- en cas de succès, dans la même transaction : `CashCollection` mise à jour
+  (`receivedBy` = livreur, `courierId`, `varianceXof`, `COLLECTED`/`PARTIAL`),
+  mouvement `COLLECT` dans le grand livre, écriture `CUSTOMER_PAYMENT` au journal
+  financier, note d'historique et audit.
+
+La réponse renvoie `cash` (dû, reçu, rendu, net, statut, solde après, dépassement
+de plafond) et un `receipt` (numéro `CASH-xxx`, montant, monnaie, reçu par, date)
+— base du reçu client de C4.
+
+Côté livreur, l'écran « Confirmer livraison » affiche le montant dû, pré-remplit
+les espèces reçues, calcule la monnaie et bloque la validation tant que les
+montants ne sont pas cohérents ; un bandeau « Espèces que je détiens » rappelle
+le solde, l'ancienneté et le plafond.
+
+## 9. Hors périmètre (chantiers suivants)
+
 - C3 : remise avec bordereau signé + clôture de caisse (Z) quotidienne.
 - C4 : reçu client imprimable / WhatsApp.
 - C5 : écarts et retenues (barème, imputation sur la paie du livreur).

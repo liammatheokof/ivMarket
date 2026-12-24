@@ -72,6 +72,10 @@ Non destructive et rejouable.
 Interface : la colonne « Encaisseur » devient « Reçu par », la modale d'encaissement propose
 le **livreur en charge** (optionnel) en plus du nom de la personne ayant reçu les espèces.
 
+Depuis le chantier C2, l'encaissement est saisi **par le livreur au moment de la
+livraison** (montant reçu, monnaie rendue, ou refus de paiement motivé) : plus de
+double saisie, et le cash entre immédiatement dans sa caisse (voir `docs/CAISSE.md`).
+
 Depuis le chantier C1 (voir `docs/CAISSE.md`), un encaissement ne vaut plus remise :
 `markRemitted` est à **false** par défaut, le cash reste dans la caisse du livreur
 jusqu'à une remise explicite (Logistique › Caisse).

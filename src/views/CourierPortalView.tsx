@@ -45,6 +45,11 @@ export function CourierPortalView({
   const [podNote, setPodNote] = useState('');
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
   const [compressing, setCompressing] = useState(false);
+  // C2 — encaissement à la livraison
+  const [cashReceived, setCashReceived] = useState('');
+  const [changeGiven, setChangeGiven] = useState('');
+  const [cashRefused, setCashRefused] = useState(false);
+  const [refusalReason, setRefusalReason] = useState('');
 
   // Modal Échec de livraison
   const [failTargetId, setFailTargetId] = useState<string | null>(null);
@@ -52,6 +57,20 @@ export function CourierPortalView({
   const [failNote, setFailNote] = useState('');
   const [rescheduledFor, setRescheduledFor] = useState('');
   const [markDisputed, setMarkDisputed] = useState(false);
+
+  // C2 — montant dû lors de la livraison en cours de confirmation
+  const deliverTarget = overview?.deliveries.find((d) => d.id === deliverTargetId) ?? null;
+  const cashDueXof = deliverTarget?.delivery?.codAmountToCollectXof ?? 0;
+  const cashReceivedNum = Number(cashReceived || 0);
+  const changeGivenNum = Number(changeGiven || 0);
+  const cashNetXof = Math.max(0, cashReceivedNum - changeGivenNum);
+  const maxChangeXof = Math.max(0, cashReceivedNum - cashDueXof);
+  const cashValid =
+    cashDueXof <= 0
+      ? cashReceivedNum === 0
+      : cashRefused
+        ? cashReceivedNum === 0 && refusalReason.trim().length >= 5
+        : cashReceivedNum >= cashDueXof && changeGivenNum <= maxChangeXof;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -103,18 +122,41 @@ export function CourierPortalView({
     if (!deliverTargetId) return;
     setBusyId(deliverTargetId);
     try {
-      await api.courierDeliverSubOrder(deliverTargetId, {
+      const result = (await api.courierDeliverSubOrder(deliverTargetId, {
         recipientName: recipientName.trim(),
         confirmationCode: confirmationCode.trim(),
         note: podNote.trim(),
         photoDataUrl,
-      });
-      notify('success', 'Livraison confirmée avec preuve.');
+        cashReceivedXof: cashRefused ? 0 : Number(cashReceived || 0),
+        changeGivenXof: cashRefused ? 0 : Number(changeGiven || 0),
+        cashRefused,
+        refusalReason: refusalReason.trim(),
+      })) as {
+        cash?: { netXof: number; refused: boolean; overLimit: boolean; courierBalanceAfterXof: number | null };
+        receipt?: { number: string; amountXof: number } | null;
+      };
+      const cash = result.cash;
+      if (cash && cash.netXof > 0) {
+        notify(
+          'success',
+          `Livraison confirmée · ${formatXOF(cash.netXof)} encaissés (reçu ${result.receipt?.number ?? '—'})${
+            cash.overLimit ? ' — plafond de caisse dépassé : remisez rapidement.' : ''
+          }`
+        );
+      } else if (cash?.refused) {
+        notify('success', 'Livraison confirmée · paiement refusé par le client (encaissement en attente).');
+      } else {
+        notify('success', 'Livraison confirmée avec preuve.');
+      }
       setDeliverTargetId(null);
       setRecipientName('');
       setConfirmationCode('');
       setPodNote('');
       setPhotoDataUrl(null);
+      setCashReceived('');
+      setChangeGiven('');
+      setCashRefused(false);
+      setRefusalReason('');
       await load();
     } catch (err) {
       notify('error', (err as Error).message);
@@ -227,6 +269,47 @@ export function CourierPortalView({
                 </p>
               </div>
             </div>
+
+            {overview.cash && (
+              <div
+                className={`rounded-lg border p-3.5 flex flex-wrap items-center justify-between gap-2 ${
+                  overview.cash.isOverLimit
+                    ? 'bg-red-50 border-red-200'
+                    : 'bg-white border-slate-200'
+                }`}
+              >
+                <div>
+                  <p className="text-[11px] uppercase tracking-wide text-slate-500 font-semibold">
+                    Espèces que je détiens
+                  </p>
+                  <p className="font-mono text-lg font-bold text-slate-900">
+                    {formatXOF(overview.cash.balanceXof)}
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    {overview.cash.heldPaymentsCount} encaissement(s) non remis
+                    {overview.cash.heldHours !== null ? ` · plus ancien : ${Math.round(overview.cash.heldHours)} h` : ''}
+                    {' · plafond '}
+                    {overview.cash.cashLimitXof > 0 ? formatXOF(overview.cash.cashLimitXof) : 'illimité'}
+                  </p>
+                </div>
+                <div className="text-right">
+                  {overview.cash.isOverLimit ? (
+                    <p className="text-[11px] font-semibold text-red-700">
+                      Plafond dépassé de {formatXOF(overview.cash.overLimitXof)} — remisez au bureau.
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-slate-500">Remise au bureau depuis le back-office.</p>
+                  )}
+                  {overview.cash.remittances[0] && (
+                    <p className="text-[11px] text-slate-500 font-mono mt-0.5">
+                      Dernier mouvement : {overview.cash.remittances[0].reference} (
+                      {overview.cash.remittances[0].amountXof > 0 ? '+' : ''}
+                      {formatXOF(overview.cash.remittances[0].amountXof)})
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
 
             <div className="space-y-3">
               {overview.deliveries.length === 0 ? (
@@ -369,6 +452,11 @@ export function CourierPortalView({
                               setConfirmationCode('');
                               setPodNote('');
                               setPhotoDataUrl(null);
+                              const due = d.delivery?.codAmountToCollectXof ?? 0;
+                              setCashReceived(due > 0 ? String(due) : '');
+                              setChangeGiven('');
+                              setCashRefused(false);
+                              setRefusalReason('');
                             }}
                             className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md bg-emerald-700 text-white text-xs font-medium hover:bg-emerald-800 disabled:opacity-50"
                           >
@@ -462,6 +550,96 @@ export function CourierPortalView({
                 )}
               </div>
             </label>
+            {/* C2 — encaissement des espèces à la livraison */}
+            {cashDueXof > 0 ? (
+              <div className="rounded-md border border-amber-200 bg-amber-50/70 p-3 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold text-amber-900">Encaissement espèces</p>
+                  <p className="font-mono text-sm font-bold text-amber-900">{formatXOF(cashDueXof)}</p>
+                </div>
+                <p className="text-[11px] text-amber-800">
+                  À percevoir auprès du client. Le montant reçu entre dans votre caisse jusqu’à la remise au bureau.
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="block text-[11px] font-medium text-slate-700">
+                    Espèces reçues (FCFA)
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      disabled={cashRefused}
+                      value={cashReceived}
+                      onChange={(e) => setCashReceived(e.target.value)}
+                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono disabled:bg-slate-100"
+                    />
+                  </label>
+                  <label className="block text-[11px] font-medium text-slate-700">
+                    Monnaie rendue (FCFA)
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      disabled={cashRefused}
+                      value={changeGiven}
+                      onChange={(e) => setChangeGiven(e.target.value)}
+                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono disabled:bg-slate-100"
+                    />
+                  </label>
+                </div>
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-slate-600">Net encaissé</span>
+                  <span className="font-mono font-semibold text-slate-900">{formatXOF(cashNetXof)}</span>
+                </div>
+                {!cashRefused && cashReceivedNum > 0 && cashReceivedNum < cashDueXof && (
+                  <p className="text-[11px] font-medium text-red-700">
+                    Insuffisant : {formatXOF(cashDueXof - cashReceivedNum)} manquants. Déclarez un refus avec motif
+                    si le client ne paie pas.
+                  </p>
+                )}
+                {!cashRefused && changeGivenNum > maxChangeXof && (
+                  <p className="text-[11px] font-medium text-red-700">
+                    Monnaie rendue supérieure au trop-perçu ({formatXOF(maxChangeXof)}).
+                  </p>
+                )}
+                <label className="flex items-center gap-2 text-[11px] font-medium text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={cashRefused}
+                    onChange={(e) => {
+                      setCashRefused(e.target.checked);
+                      if (e.target.checked) {
+                        setCashReceived('');
+                        setChangeGiven('');
+                      } else {
+                        setCashReceived(String(cashDueXof));
+                      }
+                    }}
+                  />
+                  Le client a refusé de payer
+                </label>
+                {cashRefused && (
+                  <label className="block text-[11px] font-medium text-slate-700">
+                    Motif du refus *
+                    <textarea
+                      required
+                      rows={2}
+                      minLength={5}
+                      value={refusalReason}
+                      onChange={(e) => setRefusalReason(e.target.value)}
+                      placeholder="Ex. client absent, conteste le prix, paiera demain…"
+                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </label>
+                )}
+              </div>
+            ) : (
+              <div className="rounded-md border border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-600">
+                Aucun encaissement à faire sur cette livraison.
+                {deliverTarget?.delivery && deliverTarget.delivery.orderCashRemainingXof > 0
+                  ? ` ${formatXOF(deliverTarget.delivery.orderCashRemainingXof)} restent dus sur la commande et seront encaissés à sa dernière livraison.`
+                  : ''}
+              </div>
+            )}
             <label className="block text-xs font-medium text-slate-700">
               Remarque (optionnel)
               <input
@@ -473,7 +651,13 @@ export function CourierPortalView({
             </label>
             <button
               type="button"
-              disabled={busyId === deliverTargetId || compressing || recipientName.trim().length < 2 || confirmationCode.trim().length < 4}
+              disabled={
+                busyId === deliverTargetId ||
+                compressing ||
+                recipientName.trim().length < 2 ||
+                confirmationCode.trim().length < 4 ||
+                !cashValid
+              }
               onClick={handleSubmitDelivery}
               className="w-full py-2.5 rounded-md bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 disabled:opacity-50"
             >

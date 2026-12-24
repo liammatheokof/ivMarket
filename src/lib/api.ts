@@ -129,6 +129,22 @@ export interface CourierPortalOverview {
     deliveredTodayCount: number;
     codToCollectCount: number;
   };
+  /** Caisse du livreur connecté (C1/C2) — espèces qu'il détient. */
+  cash: {
+    balanceXof: number;
+    cashLimitXof: number;
+    overLimitXof: number;
+    isOverLimit: boolean;
+    heldHours: number | null;
+    heldPaymentsCount: number;
+    remittances: Array<{
+      id: string;
+      type: 'COLLECT' | 'REMIT' | 'ADJUST';
+      amountXof: number;
+      reference: string;
+      occurredAt: string;
+    }>;
+  } | null;
   deliveries: Array<{
     id: string;
     reference: string;
@@ -149,7 +165,11 @@ export interface CourierPortalOverview {
       commune: string;
       addressLandmark: string;
       paymentMethod: PaymentMethod;
+      /** Espèces à encaisser lors de CETTE livraison. */
       codAmountToCollectXof: number;
+      /** Reste dû sur la commande complète. */
+      orderCashRemainingXof: number;
+      cashDueOnThisDelivery: boolean;
     } | null;
     deliveryAttempts: number;
     returnPickupNeeded?: boolean;
@@ -583,7 +603,16 @@ export const api = {
     }),
   courierDeliverSubOrder: (
     subOrderId: string,
-    payload: { recipientName: string; confirmationCode: string; note?: string; photoDataUrl?: string | null }
+    payload: {
+      recipientName: string;
+      confirmationCode: string;
+      note?: string;
+      photoDataUrl?: string | null;
+      cashReceivedXof?: number;
+      changeGivenXof?: number;
+      cashRefused?: boolean;
+      refusalReason?: string;
+    }
   ) =>
     request(`/api/v1/portals/courier/suborders/${encodeURIComponent(subOrderId)}/deliver`, {
       method: 'POST',

@@ -1538,15 +1538,53 @@ paths:
       tags: [Portails]
       operationId: deliverCourierSubOrder
       summary: Confirmation de remise au client par le livreur (droit courier_portal)
+      description: >-
+        Livraison ET encaissement en une seule action (chantier C2). Le livreur
+        déclare les espèces reçues ; la plateforme met à jour l'encaissement
+        (`CashCollection`), crée le mouvement de caisse `COLLECT` et renvoie le
+        reçu. Un montant reçu inférieur au dû est refusé sauf
+        `cashRefused: true` avec `refusalReason` (min. 5 caractères). Le cash
+        reste dans la caisse du livreur jusqu'à la remise au bureau.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/JsonPayload'
+              allOf:
+                - $ref: '#/components/schemas/JsonPayload'
+                - type: object
+                  properties:
+                    recipientName:
+                      type: string
+                    confirmationCode:
+                      type: string
+                      description: Code à 4 chiffres remis au client
+                    note:
+                      type: string
+                    photoDataUrl:
+                      type: string
+                      nullable: true
+                    cashReceivedXof:
+                      type: integer
+                      minimum: 0
+                      description: Espèces remises par le client
+                    changeGivenXof:
+                      type: integer
+                      minimum: 0
+                      description: Monnaie rendue au client (le livreur garde le net)
+                    cashRefused:
+                      type: boolean
+                      default: false
+                      description: Le client a refusé de payer (livraison acceptée, encaissement non soldé)
+                    refusalReason:
+                      type: string
+                      description: Motif du refus, obligatoire si `cashRefused`
       responses:
         '200':
-          description: Livraison confirmée
+          description: >-
+            Livraison confirmée ; `cash` (dû, reçu, rendu, net, statut de
+            l'encaissement, solde de caisse, dépassement de plafond) et `receipt`
+            (numéro, montant, monnaie rendue, reçu par, date).
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':

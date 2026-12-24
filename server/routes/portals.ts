@@ -10,6 +10,8 @@ import {
 import { generateId, loadState, withTransaction } from '../store.ts';
 import { availableToSell, isOfferStale, recomputeOrderOverallStatus } from '../engine.ts';
 import { pushAudit } from '../lib/audit.ts';
+import { collectCashAtDelivery, cashDueOnDelivery, orderCashRemainingXof } from '../lib/deliveryCollection.ts';
+import { computeCashRegister } from '../lib/cashRegister.ts';
 import { savePrivateProofPhoto } from '../lib/proofStorage.ts';
 import { requirePermission } from '../middleware/auth.ts';
 
@@ -424,11 +426,8 @@ portalsRouter.get('/courier/overview', requirePermission('courier_portal'), (req
       const supplier = s.assignedSupplierId
         ? state.suppliers.find((sup) => sup.id === s.assignedSupplierId)
         : null;
-      const payment = order ? state.payments.find((p) => p.orderId === order.id) : null;
-      const orderCodPendingXof =
-        order && order.paymentMethod === 'COD' && payment
-          ? Math.max(0, payment.expectedAmountXof - payment.collectedAmountXof)
-          : 0;
+      const dueOnThisDeliveryXof = cashDueOnDelivery(state, s);
+      const orderRemainingXof = order ? orderCashRemainingXof(state, order) : 0;
 
       return {
         id: s.id,
@@ -453,7 +452,11 @@ portalsRouter.get('/courier/overview', requirePermission('courier_portal'), (req
               commune: order.commune,
               addressLandmark: order.addressLandmark,
               paymentMethod: order.paymentMethod,
-              codAmountToCollectXof: orderCodPendingXof,
+              /** Espèces à encaisser lors de cette livraison (0 si dû à une autre). */
+              codAmountToCollectXof: dueOnThisDeliveryXof,
+              /** Reste dû sur la commande complète, pour information. */
+              orderCashRemainingXof: orderRemainingXof,
+              cashDueOnThisDelivery: dueOnThisDeliveryXof > 0,
             }
           : null,
         deliveryAttempts: s.deliveryAttempts || 0,
@@ -486,6 +489,10 @@ portalsRouter.get('/courier/overview', requirePermission('courier_portal'), (req
     return s.deliveredAt.slice(0, 10) === new Date().toISOString().slice(0, 10);
   });
 
+  const cashPosition = computeCashRegister(state, { movementsLimit: 20 }).couriers.find(
+    (c) => c.courierId === courier.id
+  );
+
   res.json({
     courier: {
       id: courier.id,
@@ -494,6 +501,27 @@ portalsRouter.get('/courier/overview', requirePermission('courier_portal'), (req
       vehicle: courier.vehicle,
       communes: courier.communes,
     },
+    cash: cashPosition
+      ? {
+          balanceXof: cashPosition.balanceXof,
+          cashLimitXof: cashPosition.cashLimitXof,
+          overLimitXof: cashPosition.overLimitXof,
+          isOverLimit: cashPosition.isOverLimit,
+          heldHours: cashPosition.heldHours,
+          heldPaymentsCount: cashPosition.heldPaymentsCount,
+          remittances: (state.cashMovements || [])
+            .filter((m) => m.courierId === courier.id)
+            .sort((a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime())
+            .slice(0, 8)
+            .map((m) => ({
+              id: m.id,
+              type: m.type,
+              amountXof: m.amountXof,
+              reference: m.reference,
+              occurredAt: m.occurredAt,
+            })),
+        }
+      : null,
     kpis: {
       toPickupCount: assigned.filter((s) => s.status === 'READY_FOR_PICKUP').length,
       inTransitCount: assigned.filter((s) => ['PICKED_UP', 'IN_TRANSIT'].includes(s.status)).length,
@@ -582,6 +610,13 @@ portalsRouter.post('/courier/suborders/:id/deliver', requirePermission('courier_
     confirmationCode: z.string().trim().min(4, 'Code client à 4 chiffres requis.').max(12),
     note: z.string().trim().max(300).optional().default(''),
     photoDataUrl: z.string().max(5_000_000).nullable().optional().default(null),
+    /** Espèces remises par le client (C2 : l'encaissement se fait à la livraison). */
+    cashReceivedXof: z.coerce.number().int().min(0).max(50_000_000).optional().default(0),
+    /** Monnaie rendue au client ; le livreur conserve le net. */
+    changeGivenXof: z.coerce.number().int().min(0).max(50_000_000).optional().default(0),
+    /** Le client a refusé de payer : livraison acceptée, encaissement non soldé. */
+    cashRefused: z.boolean().optional().default(false),
+    refusalReason: z.string().trim().max(240).optional().default(''),
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
@@ -624,6 +659,19 @@ portalsRouter.post('/courier/suborders/:id/deliver', requirePermission('courier_
         capturedBy: req.auth!.displayName,
         capturedAt: now,
       };
+      // C2 — l'encaissement est saisi par celui qui prend l'argent.
+      const collection = collectCashAtDelivery(state, {
+        sub,
+        courierId,
+        courierName: state.couriers.find((c) => c.id === courierId)?.name || req.auth!.displayName,
+        cashReceivedXof: parsed.data.cashReceivedXof,
+        changeGivenXof: parsed.data.changeGivenXof,
+        cashRefused: parsed.data.cashRefused,
+        refusalReason: parsed.data.refusalReason,
+        actor: req.auth!.displayName,
+        now,
+      });
+
       sub.deliveredAt = sub.deliveredAt || now;
       if (sub.stockReserved && sub.assignedOfferId) {
         const offer = state.offers.find((o) => o.id === sub.assignedOfferId);
@@ -663,7 +711,16 @@ portalsRouter.post('/courier/suborders/:id/deliver', requirePermission('courier_
         toStatus: 'DELIVERED',
         actor: req.auth!.displayName,
         role: req.auth!.effectiveRole,
-        note: `Livré par portail livreur (reçu par ${parsed.data.recipientName}${savedPhotoUrl ? ', photo jointe' : ''}).`,
+        note: [
+          `Livré par portail livreur (reçu par ${parsed.data.recipientName}${savedPhotoUrl ? ', photo jointe' : ''}).`,
+          collection.refused
+            ? `Encaissement refusé par le client : ${parsed.data.refusalReason.trim()}.`
+            : collection.netXof > 0
+              ? `Espèces encaissées : ${collection.netXof} FCFA${collection.changeGivenXof > 0 ? ` (monnaie rendue : ${collection.changeGivenXof} FCFA)` : ''}.`
+              : null,
+        ]
+          .filter(Boolean)
+          .join(' '),
         createdAt: now,
       });
 
@@ -673,12 +730,34 @@ portalsRouter.post('/courier/suborders/:id/deliver', requirePermission('courier_
         'COURIER_PORTAL_DELIVERED',
         'SUB_ORDER',
         sub.id,
-        `Course livrée via portail : ${sub.reference} (reçu par ${parsed.data.recipientName}).`,
+        [
+          `Course livrée via portail : ${sub.reference} (reçu par ${parsed.data.recipientName}).`,
+          collection.netXof > 0 ? `Encaissement ${collection.netXof} FCFA.` : null,
+          collection.refused ? 'Refus de paiement.' : null,
+        ]
+          .filter(Boolean)
+          .join(' '),
         prevStatus,
         'DELIVERED',
         { name: req.auth!.displayName, role: req.auth!.effectiveRole }
       );
-      return { id: sub.id, reference: sub.reference, status: sub.status, photoUrl: savedPhotoUrl };
+      return {
+        id: sub.id,
+        reference: sub.reference,
+        status: sub.status,
+        photoUrl: savedPhotoUrl,
+        cash: {
+          dueXof: collection.dueXof,
+          receivedXof: collection.receivedXof,
+          changeGivenXof: collection.changeGivenXof,
+          netXof: collection.netXof,
+          refused: collection.refused,
+          paymentStatus: collection.paymentStatus,
+          courierBalanceAfterXof: collection.courierBalanceAfterXof,
+          overLimit: collection.overLimit,
+        },
+        receipt: collection.receipt,
+      };
     });
 
     res.json(updated);
