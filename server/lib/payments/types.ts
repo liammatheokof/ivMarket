@@ -60,6 +60,8 @@ export interface ProcessedWebhook {
   reference: string;
   status: PaymentVerification['status'];
   paidAmountXof: number;
+  currency?: string;
+  eventId?: string;
   providerPaymentId: string | null;
   /** Trace horodatée, stockée sans donnée sensible. */
   eventLog: string;

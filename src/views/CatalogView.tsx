@@ -553,7 +553,7 @@ export function CatalogView({
             </div>
           )}
 
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className="bg-white border border-slate-300/80 rounded-xl overflow-hidden shadow-[0_12px_34px_-12px_rgba(15,23,42,0.18),0_3px_10px_-3px_rgba(15,23,42,0.08)] transition-shadow duration-200 hover:shadow-[0_22px_52px_-16px_rgba(15,23,42,0.26)]">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -713,7 +713,7 @@ export function CatalogView({
             </div>
           )}
 
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className="bg-white border border-slate-300/80 rounded-xl overflow-hidden shadow-[0_12px_34px_-12px_rgba(15,23,42,0.18),0_3px_10px_-3px_rgba(15,23,42,0.08)] transition-shadow duration-200 hover:shadow-[0_22px_52px_-16px_rgba(15,23,42,0.26)]">
             <div className="px-5 py-3.5 border-b border-slate-200">
               <p className="text-sm font-semibold text-slate-900">Stocks détenus chez les fournisseurs partenaires</p>
               <p className="text-xs text-slate-500">
@@ -838,7 +838,7 @@ export function CatalogView({
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className="bg-white border border-slate-300/80 rounded-xl overflow-hidden shadow-[0_12px_34px_-12px_rgba(15,23,42,0.18),0_3px_10px_-3px_rgba(15,23,42,0.08)] transition-shadow duration-200 hover:shadow-[0_22px_52px_-16px_rgba(15,23,42,0.26)]">
             <div className="px-5 py-3.5 border-b border-slate-200">
               <p className="text-sm font-semibold text-slate-900">Historique des mouvements & vérifications de stock</p>
             </div>
@@ -867,7 +867,7 @@ export function CatalogView({
       {/* VUE CATÉGORIES DYNAMIQUES */}
       {subTab === 'CATEGORIES' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className="lg:col-span-2 bg-white border border-slate-300/80 rounded-xl overflow-hidden shadow-[0_12px_34px_-12px_rgba(15,23,42,0.18),0_3px_10px_-3px_rgba(15,23,42,0.08)] transition-shadow duration-200 hover:shadow-[0_22px_52px_-16px_rgba(15,23,42,0.26)]">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 font-medium">

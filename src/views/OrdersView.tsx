@@ -1,4 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
+import { motion } from 'motion/react';
+import {
+  ELEVATED_TABLE_CARD,
+  buttonHover,
+  buttonTap,
+} from '../lib/animations.ts';
 import {
   Plus,
   Search,
@@ -29,6 +35,7 @@ import {
 } from '../../shared/types.ts';
 import { api, type BootstrapPayload } from '../lib/api.ts';
 import { Drawer, Modal } from '../components/ModalDrawer.tsx';
+import { PrivateProofThumbnail } from '../components/PrivateProofThumbnail.tsx';
 import { OrderStatusText, StockStatusText } from '../components/StatusText.tsx';
 import { WhatsAppModal } from '../components/WhatsAppModal.tsx';
 import {
@@ -325,14 +332,16 @@ export function OrdersView({
             Aucune commande ne part en préparation sans confirmation explicite de disponibilité fournisseur.
           </p>
         </div>
-        <button
+        <motion.button
           type="button"
           onClick={() => setCreateOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-teal-700 text-white text-xs font-medium hover:bg-teal-800 whitespace-nowrap shrink-0"
+          whileHover={buttonHover}
+          whileTap={buttonTap}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-teal-700 text-white text-xs font-medium hover:bg-teal-800 shadow-[0_10px_24px_-8px_rgba(15,118,110,0.5)] whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4" />
           Nouvelle commande
-        </button>
+        </motion.button>
       </div>
 
       {/* Filtres */}
@@ -374,7 +383,7 @@ export function OrdersView({
       </div>
 
       {filter === 'SAV' && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 bg-white border border-slate-200 rounded-lg divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+        <div className="grid grid-cols-2 lg:grid-cols-4 bg-white border border-slate-300/80 rounded-xl shadow-[0_10px_30px_-12px_rgba(15,23,42,0.18)] divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
           <div className="p-4">
             <p className="text-xs text-slate-500">Retours demandés</p>
             <p className="mt-1 text-lg font-mono font-semibold text-amber-700">{savKpis.returnRequestedCount}</p>
@@ -395,7 +404,7 @@ export function OrdersView({
       )}
 
       {/* Tableau des commandes */}
-      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <div className={ELEVATED_TABLE_CARD}>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -890,18 +899,11 @@ export function OrdersView({
                               </p>
                             </div>
                             {sub.proofOfDelivery.photoUrl && (
-                              <a
-                                href={sub.proofOfDelivery.photoUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="shrink-0"
-                              >
-                                <img
-                                  src={sub.proofOfDelivery.photoUrl}
-                                  alt="Justificatif livraison"
-                                  className="w-12 h-12 rounded object-cover border border-slate-300"
-                                />
-                              </a>
+                              <PrivateProofThumbnail
+                                url={sub.proofOfDelivery.photoUrl}
+                                alt="Justificatif livraison"
+                                borderClassName="border-slate-300"
+                              />
                             )}
                           </div>
                         )}
@@ -933,13 +935,11 @@ export function OrdersView({
                               {sub.returnInfo.rejectedReason ? ` · Refusé : ${sub.returnInfo.rejectedReason}` : ''}
                             </p>
                             {sub.returnInfo.photoUrl && (
-                              <a href={sub.returnInfo.photoUrl} target="_blank" rel="noreferrer" className="shrink-0">
-                                <img
-                                  src={sub.returnInfo.photoUrl}
-                                  alt="Justificatif retour"
-                                  className="w-12 h-12 rounded object-cover border border-slate-300"
-                                />
-                              </a>
+                              <PrivateProofThumbnail
+                                url={sub.returnInfo.photoUrl}
+                                alt="Justificatif retour"
+                                borderClassName="border-slate-300"
+                              />
                             )}
                           </div>
                         )}
@@ -955,13 +955,11 @@ export function OrdersView({
                               {sub.disputeInfo.resolution ? ` — Résolu : ${sub.disputeInfo.resolution}` : ''}
                             </p>
                             {sub.disputeInfo.evidencePhotoUrl && (
-                              <a href={sub.disputeInfo.evidencePhotoUrl} target="_blank" rel="noreferrer" className="shrink-0">
-                                <img
-                                  src={sub.disputeInfo.evidencePhotoUrl}
-                                  alt="Preuve litige"
-                                  className="w-12 h-12 rounded object-cover border border-red-200"
-                                />
-                              </a>
+                              <PrivateProofThumbnail
+                                url={sub.disputeInfo.evidencePhotoUrl}
+                                alt="Preuve litige"
+                                borderClassName="border-red-200"
+                              />
                             )}
                           </div>
                         )}

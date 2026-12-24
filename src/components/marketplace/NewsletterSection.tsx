@@ -1,13 +1,29 @@
 import { useState, type FormEvent } from 'react';
 import { CheckCircle2, Loader2, Mail } from 'lucide-react';
+import type { MarketplaceCmsConfig } from '../../../shared/types.ts';
 import { storefrontApi, type StorefrontCategory } from '../../lib/storefrontApi.ts';
 
-export function NewsletterSection({ categories }: { categories: StorefrontCategory[] }) {
+export function NewsletterSection({
+  categories,
+  cms,
+}: {
+  categories: StorefrontCategory[];
+  cms?: MarketplaceCmsConfig['newsletterSection'];
+}) {
   const [email, setEmail] = useState('');
   const [interest, setInterest] = useState('ALL');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const eyebrow = cms?.eyebrow ?? 'Alertes arrivages · Abidjan';
+  const title = cms?.title ?? 'Ne manquez aucun nouvel arrivage';
+  const description =
+    cms?.description ??
+    'Recevez nos sélections vérifiées, baisses de prix en FCFA et réassorts disponibles chez nos partenaires. Désinscription en un clic, zéro spam.';
+  const placeholder = cms?.placeholder ?? 'votre@email.com';
+  const buttonLabel = cms?.buttonLabel ?? 'S’inscrire';
+  const interestLabel = cms?.interestLabel ?? 'Centre d’intérêt :';
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -36,16 +52,18 @@ export function NewsletterSection({ categories }: { categories: StorefrontCatego
     <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
       <div className="bg-slate-900 dark:bg-neutral-900 dark:border dark:border-neutral-800 text-white rounded-2xl p-8 sm:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-6 space-y-3">
-          <div className="inline-flex items-center gap-2 text-xs font-medium text-teal-400">
-            <Mail className="w-4 h-4" />
-            <span>Alertes arrivages · Abidjan</span>
-          </div>
+          {eyebrow && (
+            <div className="inline-flex items-center gap-2 text-xs font-medium text-teal-400">
+              <Mail className="w-4 h-4" />
+              <span>{eyebrow}</span>
+            </div>
+          )}
           <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">
-            Ne manquez aucun nouvel arrivage
+            {title}
           </h2>
-          <p className="text-sm text-neutral-300 leading-relaxed max-w-lg">
-            Recevez nos sélections vérifiées, baisses de prix en FCFA et réassorts disponibles chez nos partenaires. Désinscription en un clic, zéro spam.
-          </p>
+          {description && (
+            <p className="text-sm text-neutral-300 leading-relaxed max-w-lg">{description}</p>
+          )}
         </div>
 
         <div className="lg:col-span-6">
@@ -74,7 +92,7 @@ export function NewsletterSection({ categories }: { categories: StorefrontCatego
                     setEmail(e.target.value);
                     setError(null);
                   }}
-                  placeholder="votre@email.com"
+                  placeholder={placeholder}
                   aria-label="Adresse e-mail pour la newsletter"
                   className="flex-1 rounded-md bg-white px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 border border-transparent focus:border-teal-500"
                 />
@@ -84,12 +102,12 @@ export function NewsletterSection({ categories }: { categories: StorefrontCatego
                   className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-md bg-teal-600 text-white text-sm font-medium hover:bg-teal-500 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
                 >
                   {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                  {submitting ? 'Envoi...' : 'S’inscrire'}
+                  {submitting ? 'Envoi...' : buttonLabel}
                 </button>
               </div>
 
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-neutral-300">
-                <span className="text-neutral-400">Centre d’intérêt :</span>
+                <span className="text-neutral-400">{interestLabel}</span>
                 <select
                   value={interest}
                   onChange={(e) => setInterest(e.target.value)}

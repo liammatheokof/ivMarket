@@ -79,6 +79,9 @@ function ensureCatalogDefaults(state: DatabaseState): DatabaseState {
   if (!Array.isArray(state.reconciliations)) {
     state.reconciliations = [];
   }
+  if (!Array.isArray(state.webhookEvents)) {
+    state.webhookEvents = [];
+  }
   const now = new Date().toISOString();
   for (const prod of state.products) {
     const brandName = (prod.brand || "Générique").trim();
@@ -132,6 +135,7 @@ function createEmptyProductionState(): DatabaseState {
     expenses: [],
     refunds: [],
     reconciliations: [],
+    webhookEvents: [],
     ledger: [],
     communications: [],
     auditLogs: [],

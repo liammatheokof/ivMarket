@@ -1,5 +1,12 @@
 import { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import { Plus, Search, Phone, MessageSquare, CheckCircle2, Ban } from 'lucide-react';
+import {
+  ELEVATED_TABLE_CARD,
+  buttonHover,
+  buttonTap,
+  tableRowHover,
+} from '../lib/animations.ts';
 import {
   OPERATING_MODE_LABELS,
   PAYMENT_METHOD_LABELS,
@@ -165,14 +172,16 @@ export function SuppliersView({
             Gérez vos commerçants d’Abidjan en mode Manuel ou WhatsApp assisté — aucun compte obligatoire.
           </p>
         </div>
-        <button
+        <motion.button
           type="button"
           onClick={() => setCreateOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-teal-700 text-white text-xs font-medium hover:bg-teal-800 whitespace-nowrap shrink-0"
+          whileHover={buttonHover}
+          whileTap={buttonTap}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-teal-700 text-white text-xs font-medium hover:bg-teal-800 shadow-[0_10px_24px_-8px_rgba(15,118,110,0.5)] whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4" />
           Ajouter un commerçant
-        </button>
+        </motion.button>
       </div>
 
       {/* Filtres et recherche */}
@@ -225,11 +234,11 @@ export function SuppliersView({
       </div>
 
       {/* Tableau fournisseurs */}
-      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <div className={ELEVATED_TABLE_CARD}>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 font-medium">
+              <tr className="border-b border-slate-200 bg-slate-50/90 text-xs text-slate-500 font-medium">
                 <th className="text-left px-5 py-3">Commerce</th>
                 <th className="text-left px-4 py-3">Commune</th>
                 <th className="text-left px-4 py-3">Mode</th>
@@ -249,10 +258,11 @@ export function SuppliersView({
                 </tr>
               ) : (
                 filtered.map((sup) => (
-                  <tr
+                  <motion.tr
                     key={sup.id}
                     onClick={() => setSelectedId(sup.id)}
-                    className="hover:bg-slate-50 cursor-pointer transition-colors"
+                    whileHover={tableRowHover}
+                    className="cursor-pointer transition-colors"
                   >
                     <td className="px-5 py-3.5">
                       <p className="font-medium text-slate-900">{sup.businessName}</p>
@@ -319,7 +329,7 @@ export function SuppliersView({
                         </button>
                       </div>
                     </td>
-                  </tr>
+                  </motion.tr>
                 ))
               )}
             </tbody>

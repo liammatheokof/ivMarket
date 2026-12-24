@@ -488,7 +488,7 @@ ordersRouter.post('/suborders/:id/transition', requirePermission('orders'), asyn
           parsed.data.deliveryConfirmationCode.trim() !== sub.deliveryConfirmationCode
         ) {
           throw Object.assign(
-            new Error(`Code de confirmation incorrect (attendu : ${sub.deliveryConfirmationCode}).`),
+            new Error('Code de confirmation incorrect.'),
             { status: 400 }
           );
         }

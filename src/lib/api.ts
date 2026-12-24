@@ -584,8 +584,8 @@ export const api = {
       tablesExpected: number;
       rowCounts: Record<string, number>;
     }>('/api/v1/supabase/status'),
-  supabaseSql: (file: '001' | '002' | '003' | '004' | '005' = '001') =>
-    request<{ file: '001' | '002' | '003' | '004' | '005'; sql: string }>(`/api/v1/supabase/sql?file=${file}`),
+  supabaseSql: (file: '001' | '002' | '003' | '004' | '005' | '006' = '001') =>
+    request<{ file: '001' | '002' | '003' | '004' | '005' | '006'; sql: string }>(`/api/v1/supabase/sql?file=${file}`),
   supabaseSync: (seedIfEmpty = false) =>
     request<{
       status: 'connected' | 'schema_missing' | 'not_configured' | 'error';
@@ -594,4 +594,25 @@ export const api = {
       tablesFound: number;
       tablesExpected: number;
     }>('/api/v1/supabase/sync', { method: 'POST', body: JSON.stringify({ seedIfEmpty }) }),
+
+  fetchProofBlob: async (photoUrl: string): Promise<Blob> => {
+    const normalized = photoUrl.startsWith('/uploads/proofs/')
+      ? `/api/v1/proofs/${photoUrl.slice('/uploads/proofs/'.length)}`
+      : photoUrl;
+    if (!normalized.startsWith('/api/v1/proofs/')) {
+      throw new Error('URL de justificatif invalide.');
+    }
+    const headers: Record<string, string> = {};
+    if (activeBearerToken) {
+      headers.Authorization = `Bearer ${activeBearerToken}`;
+    }
+    const res = await fetch(normalized, { headers });
+    if (res.status === 401 && onUnauthorizedHandler) {
+      onUnauthorizedHandler();
+    }
+    if (!res.ok) {
+      throw new Error(`Impossible de charger le justificatif (${res.status}).`);
+    }
+    return res.blob();
+  },
 };

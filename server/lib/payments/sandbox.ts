@@ -6,26 +6,33 @@ import {
   PaymentVerification,
   ProcessedWebhook,
   WebhookEvent,
-} from "./types";
+} from "./types.ts";
+import { isProductionMode } from "../env.ts";
 
 /**
- * Adaptateur SANDBOX — PROMPT_MASTER §14 : « En l'absence de clés API réelles,
- * créer un adaptateur Sandbox clairement identifié. Ne jamais afficher un faux
- * succès de paiement. Ne jamais simuler une intégration opérateur en production. »
+ * Adaptateur SANDBOX — strictement réservé hors production.
  *
- * Comportement :
- * - `initializePayment` crée une intention de paiement INITIATED (jamais confirmée).
- * - `verifyPayment` reste PENDING tant qu'aucun webhook sandbox signé n'est reçu.
- * - `processWebhook` exige une signature HMAC valide (`SANDBOX_WEBHOOK_SECRET`),
- *   vérifie la référence et le montant avant de confirmer.
- * - `verifyWebhookSignature` refuse toute signature absente ou invalide.
- * - En production, une `sandbox:false` explicite est refusée (fail-fast).
+ * Sécurité :
+ * - Refusé dès que NODE_ENV=production ou APP_ENV=production.
+ * - Secret HMAC explicite obligatoire (aucun secret codé en dur).
+ * - Signature vérifiée en temps constant sur le corps HTTP brut.
+ * - Protection anti-rejeu temporelle si `x-sandbox-timestamp` est transmis (±5 min).
+ * - Validation stricte du montant entier > 0, de la référence et de la devise XOF.
  */
+
+const MAX_WEBHOOK_SKEW_MS = 5 * 60 * 1000;
 
 interface SandboxConfig {
   enabled: boolean;
   /** Secret HMAC partagé avec l'émetteur des webhooks sandbox (démo/tests). */
   webhookSecret: string;
+}
+
+function parseTimestampMs(raw: string): number | null {
+  const numeric = Number(raw.trim());
+  if (!Number.isFinite(numeric) || numeric <= 0) return null;
+  // Accepte les timestamps Unix en secondes (10 chiffres) ou en millisecondes (13 chiffres)
+  return numeric < 1e12 ? numeric * 1000 : numeric;
 }
 
 export class SandboxPaymentProvider implements PaymentProvider {
@@ -39,9 +46,15 @@ export class SandboxPaymentProvider implements PaymentProvider {
         "PAYMENT_PROVIDER_DISABLED",
       );
     }
-    if (process.env.APP_ENV === "production" && !config.webhookSecret) {
+    if (isProductionMode()) {
       throw new PaymentProviderError(
-        "SANDBOX_WEBHOOK_SECRET est obligatoire en production.",
+        "L'adaptateur de paiement Sandbox est interdit en production.",
+        "SANDBOX_FORBIDDEN_IN_PRODUCTION",
+      );
+    }
+    if (!config.webhookSecret || !config.webhookSecret.trim()) {
+      throw new PaymentProviderError(
+        "SANDBOX_WEBHOOK_SECRET est requis pour activer le mode Sandbox.",
         "SANDBOX_SECRET_REQUIRED",
       );
     }
@@ -82,8 +95,7 @@ export class SandboxPaymentProvider implements PaymentProvider {
   }
 
   async verifyPayment(): Promise<PaymentVerification> {
-    // Sans opérateur réel, aucun état de paiement ne peut être inventé ici :
-    // la seule voie de confirmation est le webhook signé (processWebhook).
+    // Aucun état de paiement inventé : la seule voie de confirmation est le webhook signé.
     return {
       status: "PENDING",
       reference: "",
@@ -96,7 +108,7 @@ export class SandboxPaymentProvider implements PaymentProvider {
 
   verifyWebhookSignature(event: WebhookEvent): boolean {
     const provided = event.headers["x-sandbox-signature"];
-    const signature = Array.isArray(provided) ? provided[0] : provided;
+    const signature = (Array.isArray(provided) ? provided[0] : provided)?.trim();
     if (!signature || !this.config.webhookSecret) return false;
     const expected = SandboxPaymentProvider.signPayload(
       event.rawBody,
@@ -114,9 +126,25 @@ export class SandboxPaymentProvider implements PaymentProvider {
         "INVALID_WEBHOOK_SIGNATURE",
       );
     }
+
+    const tsHeader = event.headers["x-sandbox-timestamp"];
+    const tsRaw = Array.isArray(tsHeader) ? tsHeader[0] : tsHeader;
+    if (tsRaw !== undefined && String(tsRaw).trim() !== "") {
+      const tsMs = parseTimestampMs(String(tsRaw));
+      if (tsMs === null || Math.abs(Date.now() - tsMs) > MAX_WEBHOOK_SKEW_MS) {
+        throw new PaymentProviderError(
+          "Horodatage de webhook sandbox invalide ou expiré.",
+          "EXPIRED_WEBHOOK_TIMESTAMP",
+        );
+      }
+    }
+
     let payload: {
+      eventId?: string;
       reference?: string;
       amountXof?: number;
+      currency?: string;
+      status?: string;
       providerPaymentId?: string;
     };
     try {
@@ -127,26 +155,64 @@ export class SandboxPaymentProvider implements PaymentProvider {
         "INVALID_WEBHOOK_BODY",
       );
     }
-    const { reference, amountXof, providerPaymentId } = payload;
+
+    const reference =
+      typeof payload.reference === "string" ? payload.reference.trim() : "";
+    const { amountXof, providerPaymentId } = payload;
     if (
       !reference ||
+      reference.length > 120 ||
       amountXof === undefined ||
       !Number.isInteger(amountXof) ||
       amountXof <= 0
     ) {
       throw new PaymentProviderError(
-        "Webhook sandbox incomplet (référence et montant requis).",
+        "Webhook sandbox incomplet (référence et montant entier positif requis).",
         "INVALID_WEBHOOK_PAYLOAD",
       );
     }
+
+    const currency =
+      typeof payload.currency === "string" && payload.currency.trim()
+        ? payload.currency.trim().toUpperCase()
+        : "XOF";
+    if (currency !== "XOF") {
+      throw new PaymentProviderError(
+        `Devise non supportée (${currency}). Seule la devise XOF est acceptée.`,
+        "INVALID_CURRENCY",
+      );
+    }
+
+    const rawStatus =
+      typeof payload.status === "string" && payload.status.trim()
+        ? payload.status.trim().toUpperCase()
+        : "CONFIRMED";
+    const allowedStatuses = new Set([
+      "CONFIRMED",
+      "PENDING",
+      "FAILED",
+      "EXPIRED",
+      "CANCELLED",
+    ]);
+    const status = (
+      allowedStatuses.has(rawStatus) ? rawStatus : "PENDING"
+    ) as PaymentVerification["status"];
+
+    const eventId =
+      typeof payload.eventId === "string" && payload.eventId.trim()
+        ? payload.eventId.trim().slice(0, 120)
+        : `ev_${createHash("sha256").update(event.rawBody).digest("hex").slice(0, 24)}`;
+
     return {
       reference,
-      status: "CONFIRMED",
+      status,
       paidAmountXof: amountXof,
+      currency,
+      eventId,
       providerPaymentId:
         providerPaymentId ??
         SandboxPaymentProvider.providerPaymentId(reference),
-      eventLog: `[sandbox] webhook vérifié (${event.providerId}) le ${new Date().toISOString()} — référence ${reference}`,
+      eventLog: `[sandbox] webhook vérifié (${event.providerId}, evt=${eventId}) le ${new Date().toISOString()} — référence ${reference}`,
     };
   }
 }

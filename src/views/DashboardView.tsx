@@ -12,6 +12,17 @@ import { Download, RefreshCw, Eye } from 'lucide-react';
 import { motion } from 'motion/react';
 import { formatDateTime, formatXOF, type DashboardMetrics } from '../../shared/types.ts';
 import { api, type BootstrapPayload } from '../lib/api.ts';
+import {
+  ELEVATED_SURFACE,
+  ELEVATED_TABLE_CARD,
+  borderPulse,
+  buttonHover,
+  buttonTap,
+  cardHover,
+  dashboardCard,
+  fadeInDelay,
+  tableRowHover,
+} from '../lib/animations.ts';
 
 type NavKey = 'dashboard' | 'suppliers' | 'catalog' | 'orders' | 'logistics' | 'finance' | 'settings';
 
@@ -220,29 +231,33 @@ export function DashboardView({
               </button>
             </div>
           )}
-          <button
+          <motion.button
             type="button"
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-50 shrink-0 whitespace-nowrap"
+            whileHover={buttonHover}
+            whileTap={buttonTap}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-800 hover:border-teal-400 shadow-[0_6px_18px_-8px_rgba(15,23,42,0.2)] shrink-0 whitespace-nowrap"
             title="Exporter le rapport de la période en CSV"
           >
             <Download className="w-3.5 h-3.5" />
             Export CSV
-          </button>
-          <button
+          </motion.button>
+          <motion.button
             type="button"
             onClick={onRefresh}
-            className="p-2 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 shrink-0"
+            whileHover={buttonHover}
+            whileTap={buttonTap}
+            className="p-2 rounded-lg border border-slate-300 bg-white text-slate-600 hover:text-slate-900 hover:border-teal-400 shadow-[0_6px_18px_-8px_rgba(15,23,42,0.2)] shrink-0"
             title="Actualiser"
             aria-label="Actualiser les indicateurs"
           >
             <RefreshCw className={`w-4 h-4 ${loadingPeriod ? 'animate-spin' : ''}`} />
-          </button>
+          </motion.button>
         </div>
       </div>
 
       {/* Répartition du volume de commandes par statut */}
-      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
         {[
           { key: 'PENDING', label: 'En attente' },
           { key: 'SUPPLIER_CONFIRMED', label: 'Confirmées' },
@@ -250,30 +265,35 @@ export function DashboardView({
           { key: 'IN_TRANSIT', label: 'En livraison' },
           { key: 'COMPLETED', label: 'Clôturées' },
           { key: 'CANCELLED', label: 'Annulées' },
-        ].map((st) => (
-          <button
+        ].map((st, idx) => (
+          <motion.button
             key={st.key}
             type="button"
             onClick={() => onNavigate('orders', st.key)}
-            className="bg-white border border-slate-200 rounded-lg px-3 py-2 text-left hover:bg-slate-50 transition-colors"
+            {...fadeInDelay(idx * 0.035)}
+            whileHover={dashboardCard}
+            whileTap={buttonTap}
+            className="bg-white border border-slate-300/80 rounded-xl px-3.5 py-2.5 text-left shadow-[0_8px_22px_-10px_rgba(15,23,42,0.16)] cursor-pointer"
           >
             <p className="text-[11px] text-slate-500 truncate">{st.label}</p>
             <p className="text-base font-semibold font-mono font-tabular text-slate-900 mt-0.5">
               {metrics.ordersByStatus[st.key] || 0}
             </p>
-          </button>
+          </motion.button>
         ))}
       </div>
 
       {/* Bandeau d'actions prioritaires */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {priorityActions.map((item, i) => (
           <motion.div
             key={item.label}
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
+            initial={{ opacity: 0, y: 14 }}
+            animate={item.urgent && item.count > 0 ? { opacity: 1, y: 0, ...borderPulse } : { opacity: 1, y: 0 }}
             transition={{ duration: 0.3, delay: i * 0.06, ease: 'easeOut' }}
-            className={`rounded-lg border p-4 flex flex-col justify-between hover:shadow-md transition-shadow ${item.accent}`}
+            whileHover={cardHover}
+            onClick={item.action}
+            className={`rounded-xl border-2 p-4 flex flex-col justify-between cursor-pointer shadow-[0_14px_34px_-12px_rgba(15,23,42,0.2)] ${item.accent}`}
           >
             <div className="flex items-start justify-between gap-2">
               <span className="text-xs text-slate-600 font-medium">{item.label}</span>
@@ -366,7 +386,11 @@ export function DashboardView({
 
       {/* Graphique d'activité & Répartition réseau */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-white border border-slate-200 rounded-lg p-5">
+        <motion.div
+          {...fadeInDelay(0.1)}
+          whileHover={{ boxShadow: '0 26px 56px -14px rgba(15,23,42,0.25)', borderColor: 'rgba(13,148,136,0.5)' }}
+          className={`lg:col-span-2 rounded-xl p-5 ${ELEVATED_SURFACE}`}
+        >
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-sm font-semibold text-slate-900">Évolution 7 derniers jours</h2>
@@ -398,9 +422,13 @@ export function DashboardView({
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </motion.div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col justify-between">
+        <motion.div
+          {...fadeInDelay(0.16)}
+          whileHover={{ boxShadow: '0 26px 56px -14px rgba(15,23,42,0.25)', borderColor: 'rgba(13,148,136,0.5)' }}
+          className={`rounded-xl p-5 flex flex-col justify-between ${ELEVATED_SURFACE}`}
+        >
           <div>
             <h2 className="text-sm font-semibold text-slate-900">Santé du réseau dropshipping</h2>
             <p className="text-xs text-slate-500 mb-4">Couverture opérationnelle sans stock propre</p>
@@ -418,14 +446,16 @@ export function DashboardView({
             </dl>
           </div>
 
-          <button
+          <motion.button
             type="button"
             onClick={() => onNavigate('suppliers')}
-            className="mt-4 w-full py-2 px-3 rounded-md border border-slate-300 text-xs font-medium text-slate-800 hover:bg-slate-50 transition-colors"
+            whileHover={buttonHover}
+            whileTap={buttonTap}
+            className="mt-4 w-full py-2.5 px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:border-teal-500 shadow-[0_6px_16px_-8px_rgba(15,23,42,0.2)]"
           >
             Gérer les fournisseurs
-          </button>
-        </div>
+          </motion.button>
+        </motion.div>
       </div>
 
       {/* Analytics clients & taux (§20 PROMPT_MASTER) */}
@@ -463,8 +493,8 @@ export function DashboardView({
           />
         </div>
         {metrics.topProducts.length > 0 && (
-          <div className="bg-white border border-slate-200 rounded-lg mt-4 overflow-hidden">
-            <div className="px-5 py-3 border-b border-slate-200">
+          <div className={`${ELEVATED_TABLE_CARD} mt-4`}>
+            <div className="px-5 py-3 border-b border-slate-200 bg-slate-50/70">
               <h3 className="text-sm font-semibold text-slate-900">Produits populaires (par unités vendues)</h3>
             </div>
             <table className="w-full text-sm">
@@ -477,11 +507,11 @@ export function DashboardView({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {metrics.topProducts.map((p) => (
-                  <tr key={p.productId}>
-                    <td className="px-5 py-2 text-slate-900">{p.name}</td>
-                    <td className="px-4 py-2 text-right font-mono font-tabular">{p.qtySold}</td>
-                    <td className="px-5 py-2 text-right font-mono font-tabular">{formatXOF(p.revenueXof)}</td>
-                  </tr>
+                  <motion.tr key={p.productId} whileHover={tableRowHover} className="transition-colors">
+                    <td className="px-5 py-2.5 text-slate-900 font-medium">{p.name}</td>
+                    <td className="px-4 py-2.5 text-right font-mono font-tabular">{p.qtySold}</td>
+                    <td className="px-5 py-2.5 text-right font-mono font-tabular font-semibold">{formatXOF(p.revenueXof)}</td>
+                  </motion.tr>
                 ))}
               </tbody>
             </table>
@@ -490,8 +520,8 @@ export function DashboardView({
       </div>
       {/* Catégories & Journal récent */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200">
+        <div className={ELEVATED_TABLE_CARD}>
+          <div className="px-5 py-4 border-b border-slate-200 bg-slate-50/70">
             <h2 className="text-sm font-semibold text-slate-900">Performance par catégorie</h2>
           </div>
           <div className="overflow-x-auto">
@@ -506,41 +536,48 @@ export function DashboardView({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {metrics.revenueByCategory.map((cat) => (
-                  <tr key={cat.name} className="hover:bg-slate-50">
+                  <motion.tr key={cat.name} whileHover={tableRowHover} className="transition-colors">
                     <td className="px-5 py-3 text-slate-900 font-medium">{cat.name}</td>
                     <td className="px-4 py-3 text-right font-mono font-tabular text-slate-600">{cat.count}</td>
                     <td className="px-4 py-3 text-right font-mono font-tabular text-slate-900">
                       {formatXOF(cat.salesXof)}
                     </td>
-                    <td className="px-5 py-3 text-right font-mono font-tabular text-teal-700">
+                    <td className="px-5 py-3 text-right font-mono font-tabular font-semibold text-teal-700">
                       {formatXOF(cat.marginXof)}
                     </td>
-                  </tr>
+                  </motion.tr>
                 ))}
               </tbody>
             </table>
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className={ELEVATED_TABLE_CARD}>
+          <div className="px-5 py-4 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-slate-900">Activité opérationnelle récente</h2>
-            <button
+            <motion.button
               type="button"
               onClick={() => onNavigate('settings')}
-              className="text-xs font-medium text-slate-600 hover:text-slate-900"
+              whileHover={{ scale: 1.04, x: 2 }}
+              whileTap={buttonTap}
+              className="text-xs font-medium text-teal-700 hover:text-teal-800"
             >
               Journal complet
-            </button>
+            </motion.button>
           </div>
           <div className="divide-y divide-slate-100">
-            {data.auditLogs.slice(0, 5).map((log) => (
-              <div key={log.id} className="px-5 py-3">
+            {data.auditLogs.slice(0, 5).map((log, idx) => (
+              <motion.div
+                key={log.id}
+                {...fadeInDelay(idx * 0.05)}
+                whileHover={tableRowHover}
+                className="px-5 py-3 transition-colors"
+              >
                 <p className="text-sm text-slate-900 leading-snug">{log.summary}</p>
                 <p className="text-xs text-slate-500 mt-0.5 font-mono font-tabular">
                   {log.actor} · {formatDateTime(log.createdAt)}
                 </p>
-              </div>
+              </motion.div>
             ))}
           </div>
         </div>
@@ -561,11 +598,14 @@ function KpiBlock({
   accent?: string;
 }) {
   return (
-    <div className="bg-white border border-slate-200 rounded-lg p-4">
-      <p className="text-xs text-slate-500">{label}</p>
+    <motion.div
+      whileHover={dashboardCard}
+      className={`rounded-xl p-4 cursor-default ${ELEVATED_SURFACE}`}
+    >
+      <p className="text-xs text-slate-500 font-medium">{label}</p>
       <p className={`mt-1.5 text-xl font-semibold font-mono font-tabular ${accent}`}>{value}</p>
       <p className="mt-1 text-xs text-slate-500 font-tabular truncate">{meta}</p>
-    </div>
+    </motion.div>
   );
 }
 

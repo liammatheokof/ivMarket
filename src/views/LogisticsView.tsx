@@ -1,9 +1,19 @@
 import { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import { Plus, Phone, Download, Truck, MapPin, Clock, CheckCircle2, Wallet } from 'lucide-react';
 import { PAYMENT_METHOD_LABELS, formatXOF, type PaymentMethod } from '../../shared/types.ts';
 import { api, type BootstrapPayload } from '../lib/api.ts';
 import { Modal } from '../components/ModalDrawer.tsx';
 import { OrderStatusText } from '../components/StatusText.tsx';
+import {
+  ELEVATED_SURFACE,
+  ELEVATED_TABLE_CARD,
+  buttonHover,
+  buttonTap,
+  cardHover,
+  dashboardCard,
+  tableRowHover,
+} from '../lib/animations.ts';
 
 type LogisticsTab = 'RUNS' | 'COURIERS' | 'ZONES' | 'COSTS';
 
@@ -269,28 +279,32 @@ export function LogisticsView({
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <button
+          <motion.button
             type="button"
             onClick={handleExportRunsCsv}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+            whileHover={buttonHover}
+            whileTap={buttonTap}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-800 hover:border-teal-400 shadow-[0_6px_18px_-8px_rgba(15,23,42,0.2)] whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             Export courses
-          </button>
-          <button
+          </motion.button>
+          <motion.button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-teal-700 text-white text-xs font-medium hover:bg-teal-800 whitespace-nowrap"
+            whileHover={buttonHover}
+            whileTap={buttonTap}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-teal-700 text-white text-xs font-medium hover:bg-teal-800 shadow-[0_10px_24px_-8px_rgba(15,118,110,0.5)] whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
             Ajouter un livreur
-          </button>
+          </motion.button>
         </div>
       </div>
 
       {/* KPI logistiques */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <motion.div whileHover={dashboardCard} className={`rounded-xl p-4 ${ELEVATED_SURFACE}`}>
           <div className="flex items-center justify-between text-slate-500 text-xs">
             <span>Courses actives</span>
             <Truck className="w-4 h-4" />
@@ -299,8 +313,8 @@ export function LogisticsView({
           <p className={`mt-1 text-xs ${kpis.toAssignCount > 0 ? 'text-amber-700 font-medium' : 'text-slate-500'}`}>
             {kpis.toAssignCount} prête(s) à assigner
           </p>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
+        </motion.div>
+        <motion.div whileHover={dashboardCard} className={`rounded-xl p-4 ${ELEVATED_SURFACE}`}>
           <div className="flex items-center justify-between text-slate-500 text-xs">
             <span>Taux livraison réussie</span>
             <CheckCircle2 className="w-4 h-4" />
@@ -315,8 +329,8 @@ export function LogisticsView({
           <p className="mt-1 text-xs text-slate-500 font-mono">
             {kpis.deliveredCount} livrées · {kpis.failedAttempts} échec(s)
           </p>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
+        </motion.div>
+        <motion.div whileHover={dashboardCard} className={`rounded-xl p-4 ${ELEVATED_SURFACE}`}>
           <div className="flex items-center justify-between text-slate-500 text-xs">
             <span>Marge logistique nette</span>
             <Wallet className="w-4 h-4" />
@@ -331,8 +345,8 @@ export function LogisticsView({
           <p className="mt-1 text-xs text-slate-500 font-mono">
             Coût moy. {formatXOF(kpis.avgCourierCost)}/course
           </p>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
+        </motion.div>
+        <motion.div whileHover={dashboardCard} className={`rounded-xl p-4 ${ELEVATED_SURFACE}`}>
           <div className="flex items-center justify-between text-slate-500 text-xs">
             <span>Livreurs disponibles</span>
             <Clock className="w-4 h-4" />
@@ -341,7 +355,7 @@ export function LogisticsView({
             {kpis.freeCouriersCount}/{kpis.activeCouriersCount}
           </p>
           <p className="mt-1 text-xs text-slate-500 font-mono">Délai moyen est. {kpis.avgDelayH}h</p>
-        </div>
+        </motion.div>
       </div>
 
       {/* Navigation onglets */}
@@ -393,7 +407,7 @@ export function LogisticsView({
             ))}
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className={ELEVATED_TABLE_CARD}>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -419,7 +433,7 @@ export function LogisticsView({
                       const sup = data.suppliers.find((s) => s.id === sub.assignedSupplierId);
                       const courier = data.couriers.find((c) => c.id === sub.courierId);
                       return (
-                        <tr key={sub.id} className="hover:bg-slate-50">
+                        <motion.tr key={sub.id} whileHover={tableRowHover} className="transition-colors">
                           <td className="px-5 py-3.5">
                             <p className="font-mono font-semibold text-slate-900">{sub.reference}</p>
                             <p className="text-xs text-slate-500">
@@ -466,7 +480,7 @@ export function LogisticsView({
                               <span className="text-xs text-slate-400">En prép.</span>
                             )}
                           </td>
-                        </tr>
+                        </motion.tr>
                       );
                     })
                   )}
@@ -559,9 +573,13 @@ export function LogisticsView({
       {/* ZONES ABIDJAN (Cartes de couverture + grille tarifaire éditable) */}
       {subTab === 'ZONES' && (
         <div className="space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {zoneAnalytics.map((z) => (
-              <div key={z.id} className="bg-white border border-slate-200 rounded-lg p-4 space-y-2.5">
+              <motion.div
+                key={z.id}
+                whileHover={cardHover}
+                className={`rounded-xl p-4 space-y-2.5 cursor-default ${ELEVATED_SURFACE}`}
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="font-semibold text-sm text-slate-900 flex items-center gap-1.5">
@@ -609,7 +627,7 @@ export function LogisticsView({
                     {formatXOF(z.marginXof)}
                   </span>
                 </div>
-              </div>
+              </motion.div>
             ))}
           </div>
 

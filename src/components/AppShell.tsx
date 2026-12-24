@@ -15,6 +15,7 @@ import {
   LogOut,
   ExternalLink,
   Search,
+  LayoutTemplate,
 } from 'lucide-react';
 import { ROLE_LABELS } from '../../shared/types.ts';
 import type { AuthUser, BootstrapPayload } from '../lib/api.ts';
@@ -22,7 +23,15 @@ import { CommandPalette } from './CommandPalette.tsx';
 import { AlertsPopover } from './AlertsPopover.tsx';
 import { buttonHover, buttonTap, navItemHover } from '../lib/animations.ts';
 
-export type NavKey = 'dashboard' | 'suppliers' | 'catalog' | 'orders' | 'logistics' | 'finance' | 'settings';
+export type NavKey =
+  | 'dashboard'
+  | 'suppliers'
+  | 'catalog'
+  | 'orders'
+  | 'logistics'
+  | 'finance'
+  | 'cms'
+  | 'settings';
 
 const NAV_ITEMS: Array<{ key: NavKey; label: string; icon: typeof LayoutDashboard }> = [
   { key: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
@@ -31,6 +40,7 @@ const NAV_ITEMS: Array<{ key: NavKey; label: string; icon: typeof LayoutDashboar
   { key: 'orders', label: 'Commandes', icon: ShoppingCart },
   { key: 'logistics', label: 'Logistique', icon: Truck },
   { key: 'finance', label: 'Comptabilité FCFA', icon: Wallet },
+  { key: 'cms', label: 'CMS Boutique', icon: LayoutTemplate },
   { key: 'settings', label: 'Paramètres & audit', icon: Settings },
 ];
 
@@ -75,7 +85,7 @@ export function AppShell({
   return (
     <div className="min-h-screen flex bg-[#F6F7F8] text-[#0F172A]">
       <aside
-        className={`hidden md:flex flex-col bg-[#0F172A] text-slate-200 border-r border-slate-800 shrink-0 transition-[width] duration-200 ${sidebarCollapsed ? 'w-16' : 'w-60'
+        className={`hidden md:flex flex-col bg-[#0F172A] text-slate-200 border-r border-slate-800 shadow-[6px_0_32px_-8px_rgba(15,23,42,0.45)] z-20 shrink-0 transition-[width] duration-200 ${sidebarCollapsed ? 'w-16' : 'w-60'
           }`}
       >
         <div className="h-14 px-4 flex items-center justify-between border-b border-slate-800">
@@ -111,13 +121,13 @@ export function AppShell({
                 key={item.key}
                 type="button"
                 onClick={() => handleNav(item.key)}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium whitespace-nowrap ${active
-                    ? 'bg-teal-700/20 text-white'
-                    : 'text-slate-400 hover:text-white'
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap transition-shadow ${active
+                    ? 'bg-teal-700/30 text-white border border-teal-500/40 shadow-[0_8px_22px_-8px_rgba(20,184,166,0.55)]'
+                    : 'text-slate-400 hover:text-white border border-transparent'
                   }`}
                 title={sidebarCollapsed ? item.label : undefined}
-                whileHover={!active ? navItemHover : undefined}
-                whileTap={{ scale: 0.98 }}
+                whileHover={!active ? navItemHover : { scale: 1.02 }}
+                whileTap={{ scale: 0.97 }}
               >
                 <Icon className="w-4 h-4 shrink-0" />
                 {!sidebarCollapsed && <span className="flex-1 text-left truncate">{item.label}</span>}
@@ -230,7 +240,7 @@ export function AppShell({
       </AnimatePresence>
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-14 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 shrink-0">
+        <header className="h-14 bg-white/95 backdrop-blur-sm border-b border-slate-300/80 shadow-[0_6px_24px_-10px_rgba(15,23,42,0.16)] sticky top-0 z-10 px-4 sm:px-6 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <motion.button
               type="button"
@@ -253,11 +263,11 @@ export function AppShell({
             <motion.button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs text-slate-500"
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-300/90 bg-slate-50 hover:bg-white hover:border-teal-400/70 text-xs text-slate-600 shadow-[0_4px_12px_-6px_rgba(15,23,42,0.18)] transition-colors"
               aria-label="Recherche globale (Cmd+K)"
               title="Recherche globale (Cmd/Ctrl + K)"
-              whileHover={{ scale: 1.03, backgroundColor: 'rgba(248, 250, 252, 1)', boxShadow: '0 4px 12px -4px rgba(0,0,0,0.1)' }}
-              whileTap={{ scale: 0.97 }}
+              whileHover={{ scale: 1.04, y: -1, boxShadow: '0 12px 26px -8px rgba(15, 23, 42, 0.24)' }}
+              whileTap={buttonTap}
             >
               <Search className="w-3.5 h-3.5" />
               <span className="hidden lg:inline">Rechercher...</span>
@@ -272,7 +282,7 @@ export function AppShell({
             <motion.button
               type="button"
               onClick={() => handleNav('orders', 'PENDING')}
-              className="hidden sm:inline-flex px-3.5 py-1.5 rounded-md bg-slate-900 text-white text-xs font-medium whitespace-nowrap shrink-0"
+              className="hidden sm:inline-flex px-3.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium whitespace-nowrap shrink-0 border border-slate-800 shadow-[0_8px_20px_-6px_rgba(15,23,42,0.45)]"
               whileHover={buttonHover}
               whileTap={buttonTap}
             >

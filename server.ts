@@ -15,13 +15,25 @@ import { settingsRouter } from './server/routes/settings.ts';
 import { storefrontRouter } from './server/routes/storefront.ts';
 import { usersRouter } from './server/routes/users.ts';
 import { portalsRouter } from './server/routes/portals.ts';
-import { paymentsRouter } from './server/routes/payments.ts';
+import { paymentsRouter, paymentsWebhookRouter } from './server/routes/payments.ts';
+import { proofsRouter } from './server/routes/proofs.ts';
 import { assertProductionSecrets } from './server/lib/env.ts';
 import { startScheduler } from './server/scheduler.ts';
 import helmet from 'helmet';
 
 const app = express();
 app.disable('x-powered-by');
+// Fait confiance au premier reverse proxy (configurable via TRUST_PROXY=0/1/2) pour un rate-limit fiable sur req.ip.
+const trustProxyRaw = (process.env.TRUST_PROXY ?? '1').trim().toLowerCase();
+const trustProxyValue =
+  trustProxyRaw === 'false' || trustProxyRaw === '0'
+    ? false
+    : Number.isInteger(Number(trustProxyRaw)) && Number(trustProxyRaw) >= 0
+      ? Number(trustProxyRaw)
+      : 1;
+app.set('trust proxy', trustProxyValue);
+// Webhooks paiement montés AVANT express.json() afin de conserver le corps brut pour HMAC.
+app.use('/api/v1/payments/webhooks', paymentsWebhookRouter);
 app.use(express.json({ limit: '5mb' }));
 
 // Monitoring : logging structuré JSON (une ligne par requête API, greppable
@@ -107,8 +119,14 @@ app.use('/api/v1/settings', settingsRouter);
 app.use('/api/v1/users', usersRouter);
 app.use('/api/v1/portals', portalsRouter);
 app.use('/api/v1/payments', paymentsRouter);
+app.use('/api/v1/proofs', proofsRouter);
 
-// Médias produits compressés (fallback local lorsque le bucket Supabase Storage n'est pas encore actif)
+// Blocage explicite des anciens chemins publics de justificatifs
+app.use('/uploads/proofs', (_req, res) => {
+  res.status(403).json({ error: 'Accès direct aux justificatifs interdit. Utilisez la route authentifiée.' });
+});
+
+// Médias produits publics compressés (fallback local lorsque le bucket Supabase Storage n'est pas encore actif)
 app.use('/uploads', express.static(path.resolve(process.cwd(), 'public/uploads'), {
   maxAge: '7d',
   fallthrough: true,

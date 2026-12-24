@@ -11,6 +11,7 @@ interface StoredStaffUser {
   supplierId?: string | null;
   courierId?: string | null;
   isActive: boolean;
+  tokenVersion?: number;
   salt: string;
   passwordHash: string;
   createdAt: string;
@@ -85,6 +86,7 @@ export function createStaffUser(input: {
     supplierId: input.role === 'SUPPLIER' ? input.supplierId ?? null : null,
     courierId: input.role === 'COURIER' ? input.courierId ?? null : null,
     isActive: true,
+    tokenVersion: 0,
     salt,
     passwordHash,
     createdAt: now,
@@ -116,9 +118,22 @@ export function updateStaffUser(
 
   let salt = current.salt;
   let passwordHash = current.passwordHash;
+  let tokenVersion = current.tokenVersion ?? 0;
+  let shouldBumpVersion = false;
   if (patch.password && patch.password.length >= 8) {
     salt = crypto.randomBytes(16).toString('hex');
     passwordHash = hashPassword(patch.password, salt).toString('hex');
+    shouldBumpVersion = true;
+  }
+  const nextIsActive = patch.isActive !== undefined ? patch.isActive : current.isActive;
+  if (patch.isActive === false && current.isActive) {
+    shouldBumpVersion = true;
+  }
+  if (patch.role !== undefined && patch.role !== current.role) {
+    shouldBumpVersion = true;
+  }
+  if (shouldBumpVersion) {
+    tokenVersion += 1;
   }
 
   const nextRole = patch.role ?? current.role;
@@ -138,7 +153,8 @@ export function updateStaffUser(
           ? patch.courierId
           : current.courierId ?? null
         : null,
-    isActive: patch.isActive !== undefined ? patch.isActive : current.isActive,
+    isActive: nextIsActive,
+    tokenVersion,
     salt,
     passwordHash,
     updatedAt: new Date().toISOString(),
@@ -146,6 +162,17 @@ export function updateStaffUser(
   users[idx] = next;
   writeStaffUsers(users);
   return { previous, updated: toPublic(next) };
+}
+
+export function getStaffSessionState(
+  userId: string
+): { isActive: boolean; tokenVersion: number } | null {
+  const record = readStaffUsers().find((u) => u.id === userId);
+  if (!record) return null;
+  return {
+    isActive: record.isActive,
+    tokenVersion: record.tokenVersion ?? 0,
+  };
 }
 
 export function verifyStaffCredentials(
@@ -158,6 +185,7 @@ export function verifyStaffCredentials(
   role: RoleCode;
   supplierId: string | null;
   courierId: string | null;
+  tokenVersion: number;
 } | null {
   const normalizedEmail = email.trim().toLowerCase();
   if (!normalizedEmail) return null;
@@ -174,5 +202,6 @@ export function verifyStaffCredentials(
     role: record.role,
     supplierId: record.supplierId ?? null,
     courierId: record.courierId ?? null,
+    tokenVersion: record.tokenVersion ?? 0,
   };
 }

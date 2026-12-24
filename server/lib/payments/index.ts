@@ -1,36 +1,49 @@
-import { PaymentProvider, PaymentProviderId } from './types';
-import { SandboxPaymentProvider } from './sandbox';
+import { PaymentProvider, PaymentProviderId } from './types.ts';
+import { SandboxPaymentProvider } from './sandbox.ts';
+import { isProductionMode } from '../env.ts';
 
 /**
- * Registre des fournisseurs de paiement (PROMPT_MASTER §14).
- * Chaque opérateur réel (Wave, Orange Money, MTN MoMo, Moov Money, carte)
- * recevra son propre adaptateur dans ce dossier, branché sur ses clés API.
- * Tant qu'aucune clé n'est configurée, seul le SANDBOX est actif.
+ * Registre des fournisseurs de paiement.
+ * - En production (`NODE_ENV=production` ou `APP_ENV=production`), SANDBOX est
+ *   strictement désactivé et aucun secret fallback n'est accepté.
+ * - Hors production, SANDBOX exige `PAYMENTS_SANDBOX !== 'false'` ET un
+ *   `SANDBOX_WEBHOOK_SECRET` explicite dans l'environnement.
+ * - Les opérateurs réels (Wave, Orange Money, MTN MoMo, Moov Money, carte)
+ *   restent UNAVAILABLE tant que leurs credentials officiels ne sont pas fournis.
  */
 
-let sandboxProvider: SandboxPaymentProvider | null = null;
+export const KNOWN_PAYMENT_PROVIDERS: readonly PaymentProviderId[] = [
+  'SANDBOX',
+  'WAVE',
+  'ORANGE_MONEY',
+  'MTN_MOMO',
+  'MOOV_MONEY',
+  'CARD',
+] as const;
+
+export function isKnownPaymentProvider(value: string): value is PaymentProviderId {
+  return (KNOWN_PAYMENT_PROVIDERS as readonly string[]).includes(value);
+}
 
 function getSandbox(): SandboxPaymentProvider | null {
-  if (sandboxProvider) return sandboxProvider;
-  const enabled = process.env.PAYMENTS_SANDBOX !== 'false';
-  const secret = process.env.SANDBOX_WEBHOOK_SECRET || 'sandbox-dev-secret-change-me';
+  if (isProductionMode()) return null;
+  if (process.env.PAYMENTS_SANDBOX === 'false') return null;
+  const secret = (process.env.SANDBOX_WEBHOOK_SECRET || '').trim();
+  if (!secret) return null;
   try {
-    sandboxProvider = new SandboxPaymentProvider({ enabled, webhookSecret: secret });
+    return new SandboxPaymentProvider({ enabled: true, webhookSecret: secret });
   } catch {
-    sandboxProvider = null;
+    return null;
   }
-  return sandboxProvider;
 }
 
 export function getPaymentProvider(id: PaymentProviderId): PaymentProvider | null {
-  // Les opérateurs réels ne sont pas encore configurés : retourner null
-  // (les routes répondent 501 « configuration externe requise »).
   if (id !== 'SANDBOX') return null;
   return getSandbox();
 }
 
 export function listPaymentProviders(): { id: PaymentProviderId; mode: string; available: boolean }[] {
-  return (['SANDBOX', 'WAVE', 'ORANGE_MONEY', 'MTN_MOMO', 'MOOV_MONEY', 'CARD'] as PaymentProviderId[]).map((id) => {
+  return KNOWN_PAYMENT_PROVIDERS.map((id) => {
     const p = id === 'SANDBOX' ? getSandbox() : null;
     return { id, mode: p ? p.mode : 'UNAVAILABLE', available: p !== null };
   });

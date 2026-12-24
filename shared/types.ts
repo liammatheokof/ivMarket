@@ -564,6 +564,511 @@ export const DEFAULT_ATTRIBUTION_RULES: AttributionRules = {
   excludedSupplierIds: [],
 };
 
+export type CmsRouteTarget = 'home' | 'catalog' | 'track' | 'account';
+export type CmsSectionKey =
+  | 'hero'
+  | 'categories'
+  | 'features'
+  | 'collections'
+  | 'featured'
+  | 'arrivals'
+  | 'newsletter';
+export type CmsFeatureIconKey =
+  | 'check'
+  | 'truck'
+  | 'banknote'
+  | 'rotate'
+  | 'shield'
+  | 'sparkles'
+  | 'clock'
+  | 'headphones';
+
+export interface CmsNavTabConfig {
+  id: CmsRouteTarget;
+  label: string;
+  visible: boolean;
+}
+
+export interface CmsCategoryOverride {
+  categoryId: string;
+  title?: string;
+  description?: string;
+  imageUrl?: string;
+  visible: boolean;
+  order: number;
+}
+
+export interface CmsCollectionItem {
+  id: string;
+  badge: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  imageUrl: string;
+  ctaLabel: string;
+  targetCategoryId: string; // 'ALL' ou id de catégorie
+  productIds?: string[]; // Produits sélectionnés dans la collection
+  visible: boolean;
+}
+
+export interface CmsFeatureItem {
+  id: string;
+  icon: CmsFeatureIconKey;
+  title: string;
+  description: string;
+}
+
+export interface MarketplaceCmsConfig {
+  announcementBar: {
+    enabled: boolean;
+    text: string;
+    ctaLabel: string;
+    ctaTarget: CmsRouteTarget;
+  };
+  navigation: {
+    brandTagline: string;
+    showDarkModeToggle: boolean;
+    tabs: CmsNavTabConfig[];
+  };
+  sectionsOrder: CmsSectionKey[];
+  sectionsEnabled: Record<CmsSectionKey, boolean>;
+  hero: {
+    badge: string;
+    title: string;
+    subtitle: string;
+    imageUrl: string;
+    imageAlt: string;
+    primaryCtaLabel: string;
+    primaryCtaTarget: CmsRouteTarget;
+    primaryCtaStyle?: 'solid' | 'teal' | 'white' | 'outline';
+    primaryCtaShowIcon?: boolean;
+    primaryCtaCategoryId?: string;
+    secondaryCtaLabel: string;
+    secondaryCtaTarget: CmsRouteTarget;
+    secondaryCtaStyle?: 'link' | 'outline' | 'soft';
+    secondaryCtaCategoryId?: string;
+    layout?: 'split' | 'split_reversed' | 'background';
+    contentAlign?: 'left' | 'center';
+    titleSize?: 'normal' | 'large' | 'xlarge';
+    themeVariant?: 'light' | 'dark' | 'teal';
+    imagePosition?: 'center' | 'top' | 'bottom' | 'left' | 'right';
+    overlayOpacity?: number;
+    minHeight?: 'compact' | 'standard' | 'tall';
+    highlights?: string[];
+  };
+  categoriesSection: {
+    title: string;
+    subtitle: string;
+    ctaLabel: string;
+    cardCtaLabel?: string;
+    overrides: CmsCategoryOverride[];
+  };
+  collectionsSection: {
+    title: string;
+    subtitle: string;
+    ctaLabel: string;
+    columns?: 'auto' | '2' | '3';
+    items: CmsCollectionItem[];
+  };
+  featuresSection: {
+    title: string;
+    subtitle: string;
+    items: CmsFeatureItem[];
+  };
+  featuredSection: {
+    title: string;
+    subtitle: string;
+    ctaLabel: string;
+    maxItems: number;
+  };
+  arrivalsSection: {
+    eyebrow: string;
+    title: string;
+    ctaLabel: string;
+    maxItems: number;
+  };
+  newsletterSection: {
+    eyebrow: string;
+    title: string;
+    description: string;
+    placeholder: string;
+    buttonLabel: string;
+    interestLabel: string;
+  };
+  footer: {
+    tagline: string;
+    address: string;
+    phone: string;
+    whatsapp: string;
+    email: string;
+    paymentNoticeTitle: string;
+    paymentLine1: string;
+    paymentLine2: string;
+    currencyNote: string;
+    copyright: string;
+    bottomNotice: string;
+    showAdminLink: boolean;
+  };
+  updatedAt?: string;
+}
+
+export const BUILTIN_STOREFRONT_IMAGES: Array<{ url: string; label: string; category: string }> = [
+  {
+    url: '/src/assets/images/marketplace_hero_abidjan_1797968745449.webp',
+    label: 'Bannière principale Abidjan',
+    category: 'Hero',
+  },
+  {
+    url: '/src/assets/images/product_earbuds_tws_1797967149924.webp',
+    label: 'Écouteurs TWS sans fil',
+    category: 'Tech',
+  },
+  {
+    url: '/src/assets/images/product_powerbank_20k_1797968746513.webp',
+    label: 'Batterie externe 20 000 mAh',
+    category: 'Tech',
+  },
+  {
+    url: '/src/assets/images/product_charger_usbc_1797967149262.webp',
+    label: 'Chargeur rapide USB-C',
+    category: 'Tech',
+  },
+  {
+    url: '/src/assets/images/product_sac_mode_1797967152469.webp',
+    label: 'Sac mode éditorial',
+    category: 'Mode',
+  },
+  {
+    url: '/src/assets/images/product_sneakers_mode_1797967149281.webp',
+    label: 'Sneakers urbaines',
+    category: 'Mode',
+  },
+  {
+    url: '/src/assets/images/product_serum_beaute_1797967149829.webp',
+    label: 'Sérum beauté éclat',
+    category: 'Beauté',
+  },
+  {
+    url: '/src/assets/images/product_shea_cream_1797968746769.webp',
+    label: 'Crème karité naturelle',
+    category: 'Beauté',
+  },
+];
+
+export const CMS_SECTION_LABELS: Record<CmsSectionKey, string> = {
+  hero: 'Hero & bannière principale',
+  categories: 'Catégories avec images',
+  features: 'Engagements & réassurance',
+  collections: 'Collections éditoriales',
+  featured: 'Sélection vedette',
+  arrivals: 'Nouveaux arrivages',
+  newsletter: 'Newsletter & alertes',
+};
+
+export const DEFAULT_CMS_SECTIONS_ORDER: CmsSectionKey[] = [
+  'hero',
+  'categories',
+  'features',
+  'collections',
+  'featured',
+  'arrivals',
+  'newsletter',
+];
+
+export function isSafeCmsUrl(raw: string | undefined | null): boolean {
+  const val = (raw ?? '').trim();
+  if (!val) return true;
+  if (val.startsWith('/') && !val.startsWith('//')) return true;
+  try {
+    const parsed = new URL(val);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+export const DEFAULT_MARKETPLACE_CMS: MarketplaceCmsConfig = {
+  announcementBar: {
+    enabled: false,
+    text: 'Livraison express à Abidjan · Paiement espèces ou Mobile Money à confirmation de stock.',
+    ctaLabel: 'Voir le catalogue',
+    ctaTarget: 'catalog',
+  },
+  navigation: {
+    brandTagline: 'Abidjan',
+    showDarkModeToggle: true,
+    tabs: [
+      { id: 'home', label: 'Accueil', visible: true },
+      { id: 'catalog', label: 'Catalogue', visible: true },
+      { id: 'track', label: 'Suivi', visible: true },
+      { id: 'account', label: 'Mon compte', visible: true },
+    ],
+  },
+  sectionsOrder: [...DEFAULT_CMS_SECTIONS_ORDER],
+  sectionsEnabled: {
+    hero: true,
+    categories: true,
+    features: true,
+    collections: true,
+    featured: true,
+    arrivals: true,
+    newsletter: true,
+  },
+  hero: {
+    badge: 'Abidjan · Sélection vérifiée · FCFA',
+    title: 'L’essentiel tech, mode et soins livré chez vous',
+    subtitle:
+      'Parcourez librement, réservez votre panier, puis connectez-vous pour valider votre livraison. Chaque article est confirmé auprès de nos commerçants partenaires avant départ.',
+    imageUrl: '/src/assets/images/marketplace_hero_abidjan_1797968745449.webp',
+    imageAlt: 'Sélection accessoires téléphones, mode et soins BabiSource à Abidjan',
+    primaryCtaLabel: 'Explorer le catalogue',
+    primaryCtaTarget: 'catalog',
+    primaryCtaStyle: 'solid',
+    primaryCtaShowIcon: true,
+    primaryCtaCategoryId: 'ALL',
+    secondaryCtaLabel: 'Suivre un colis',
+    secondaryCtaTarget: 'track',
+    secondaryCtaStyle: 'link',
+    secondaryCtaCategoryId: 'ALL',
+    layout: 'split',
+    contentAlign: 'left',
+    titleSize: 'large',
+    themeVariant: 'light',
+    imagePosition: 'center',
+    overlayOpacity: 55,
+    minHeight: 'standard',
+    highlights: [],
+  },
+  categoriesSection: {
+    title: 'Catégories',
+    subtitle: 'Explorez nos univers sélectionnés et livrés à Abidjan.',
+    ctaLabel: 'Tout parcourir',
+    cardCtaLabel: 'Explorer',
+    overrides: [],
+  },
+  collectionsSection: {
+    title: 'Collections du moment',
+    subtitle: 'Des sélections thématiques pensées pour votre quotidien à Abidjan.',
+    ctaLabel: 'Explorer la boutique',
+    columns: 'auto',
+    items: [
+      {
+        id: 'col-tech-nomade',
+        badge: 'Sélection Tech',
+        title: 'Essentiels nomades',
+        subtitle: 'Autonomie & audio sans fil',
+        description:
+          'Batteries longue durée, charge rapide USB-C et écouteurs fiables pour rester connecté entre Cocody, Plateau et Marcory.',
+        imageUrl: '/src/assets/images/product_earbuds_tws_1797967149924.webp',
+        ctaLabel: 'Voir la collection',
+        targetCategoryId: 'ALL',
+        productIds: [],
+        visible: true,
+      },
+      {
+        id: 'col-style-urbain',
+        badge: 'Capsule Mode',
+        title: 'Allure urbaine Abidjan',
+        subtitle: 'Sacs & silhouettes du quotidien',
+        description:
+          'Des pièces polyvalentes choisies auprès de boutiques partenaires vérifiées, prêtes à être livrées sur créneau.',
+        imageUrl: '/src/assets/images/product_sac_mode_1797967152469.webp',
+        ctaLabel: 'Découvrir',
+        targetCategoryId: 'ALL',
+        productIds: [],
+        visible: true,
+      },
+      {
+        id: 'col-rituel-soin',
+        badge: 'Beauté & Soin',
+        title: 'Rituels karité & éclat',
+        subtitle: 'Formules douces & traçables',
+        description:
+          'Soins vérifiés avant mise en ligne (lot, origine et date) pour hydrater et sublimer votre peau au quotidien.',
+        imageUrl: '/src/assets/images/product_shea_cream_1797968746769.webp',
+        ctaLabel: 'Explorer les soins',
+        targetCategoryId: 'ALL',
+        productIds: [],
+        visible: true,
+      },
+    ],
+  },
+  featuresSection: {
+    title: 'Pourquoi commander sur BabiSource',
+    subtitle: 'Un fonctionnement clair conçu pour les achats du quotidien à Abidjan.',
+    items: [
+      {
+        id: 'feat-stock',
+        icon: 'check',
+        title: 'Disponibilité vérifiée',
+        description:
+          'Aucune expédition à l’aveugle : nous confirmons le stock réel avec nos partenaires avant le départ du livreur.',
+      },
+      {
+        id: 'feat-delivery',
+        icon: 'truck',
+        title: 'Livraison Abidjan transparente',
+        description:
+          'Tarif affiché selon votre commune, créneau au choix et code de confirmation à 4 chiffres à la remise du colis.',
+      },
+      {
+        id: 'feat-payment',
+        icon: 'banknote',
+        title: 'Espèces & Mobile Money',
+        description:
+          'Réglez en espèces à la livraison (avec monnaie préparée) ou par Wave, Orange Money, MTN MoMo et Moov Money.',
+      },
+      {
+        id: 'feat-returns',
+        icon: 'rotate',
+        title: 'Retours sous 3 jours',
+        description:
+          'Un article ne correspond pas ? Notre service client encadre l’échange ou le retour en toute transparence.',
+      },
+    ],
+  },
+  featuredSection: {
+    title: 'Collection sélectionnée',
+    subtitle: 'Nos articles mis en avant, disponibles à la commande sur Abidjan.',
+    ctaLabel: 'Voir tout le catalogue',
+    maxItems: 6,
+  },
+  arrivalsSection: {
+    eyebrow: 'Mis en ligne récemment',
+    title: 'Nouveaux arrivages',
+    ctaLabel: 'Voir les nouveautés',
+    maxItems: 3,
+  },
+  newsletterSection: {
+    eyebrow: 'Alertes arrivages · Abidjan',
+    title: 'Ne manquez aucun nouvel arrivage',
+    description:
+      'Recevez nos sélections vérifiées, baisses de prix en FCFA et réassorts disponibles chez nos partenaires. Désinscription en un clic, zéro spam.',
+    placeholder: 'votre@email.com',
+    buttonLabel: 'S’inscrire',
+    interestLabel: 'Centre d’intérêt :',
+  },
+  footer: {
+    tagline:
+      'Marketplace multi-partenaires à Abidjan. Chaque commande est confirmée auprès de nos commerçants partenaires avant départ du livreur.',
+    address: 'Abidjan, Côte d’Ivoire · Africa/Abidjan',
+    phone: '+225 · Support commandes & suivi',
+    whatsapp: '',
+    email: '',
+    paymentNoticeTitle: 'Paiements & confiance',
+    paymentLine1: 'Espèces à la livraison (COD) avec monnaie préparée sur demande.',
+    paymentLine2: 'Wave · Orange Money · MTN MoMo · Moov Money après confirmation de stock.',
+    currencyNote: 'Devise unique : FCFA (XOF)',
+    copyright: '© 2026 BabiSource. Tous droits réservés.',
+    bottomNotice: 'Livraison à domicile sur Abidjan · Paiement sécurisé & espèces',
+    showAdminLink: true,
+  },
+};
+
+export function mergeMarketplaceCms(raw?: Partial<MarketplaceCmsConfig> | null): MarketplaceCmsConfig {
+  const base = DEFAULT_MARKETPLACE_CMS;
+  if (!raw || typeof raw !== 'object') {
+    return {
+      ...base,
+      sectionsOrder: [...base.sectionsOrder],
+      sectionsEnabled: { ...base.sectionsEnabled },
+      navigation: { ...base.navigation, tabs: base.navigation.tabs.map((t) => ({ ...t })) },
+      categoriesSection: { ...base.categoriesSection, overrides: [] },
+      collectionsSection: {
+        ...base.collectionsSection,
+        items: base.collectionsSection.items.map((c) => ({
+          ...c,
+          productIds: Array.isArray(c.productIds) ? [...c.productIds] : [],
+        })),
+      },
+      featuresSection: { ...base.featuresSection, items: base.featuresSection.items.map((f) => ({ ...f })) },
+    };
+  }
+
+  const incomingOrder = Array.isArray(raw.sectionsOrder)
+    ? raw.sectionsOrder.filter((k): k is CmsSectionKey => DEFAULT_CMS_SECTIONS_ORDER.includes(k))
+    : [];
+  const sectionsOrder: CmsSectionKey[] = Array.from(new Set([...incomingOrder, ...DEFAULT_CMS_SECTIONS_ORDER]));
+
+  const tabsById = new Map<CmsRouteTarget, CmsNavTabConfig>();
+  for (const def of base.navigation.tabs) tabsById.set(def.id, { ...def });
+  if (Array.isArray(raw.navigation?.tabs)) {
+    for (const t of raw.navigation.tabs) {
+      if (t && tabsById.has(t.id)) {
+        tabsById.set(t.id, {
+          id: t.id,
+          label: typeof t.label === 'string' && t.label.trim() ? t.label.trim() : tabsById.get(t.id)!.label,
+          visible: typeof t.visible === 'boolean' ? t.visible : true,
+        });
+      }
+    }
+  }
+  const orderedTabs: CmsNavTabConfig[] = [];
+  if (Array.isArray(raw.navigation?.tabs)) {
+    for (const t of raw.navigation.tabs) {
+      if (t && tabsById.has(t.id) && !orderedTabs.some((o) => o.id === t.id)) {
+        orderedTabs.push(tabsById.get(t.id)!);
+      }
+    }
+  }
+  for (const def of base.navigation.tabs) {
+    if (!orderedTabs.some((o) => o.id === def.id)) orderedTabs.push(tabsById.get(def.id)!);
+  }
+
+  return {
+    announcementBar: { ...base.announcementBar, ...(raw.announcementBar || {}) },
+    navigation: {
+      brandTagline: raw.navigation?.brandTagline ?? base.navigation.brandTagline,
+      showDarkModeToggle: raw.navigation?.showDarkModeToggle ?? base.navigation.showDarkModeToggle,
+      tabs: orderedTabs,
+    },
+    sectionsOrder,
+    sectionsEnabled: { ...base.sectionsEnabled, ...(raw.sectionsEnabled || {}) },
+    hero: {
+      ...base.hero,
+      ...(raw.hero || {}),
+      highlights: Array.isArray(raw.hero?.highlights)
+        ? raw.hero!.highlights.filter((h): h is string => typeof h === 'string')
+        : [...(base.hero.highlights || [])],
+    },
+    categoriesSection: {
+      title: raw.categoriesSection?.title ?? base.categoriesSection.title,
+      subtitle: raw.categoriesSection?.subtitle ?? base.categoriesSection.subtitle,
+      ctaLabel: raw.categoriesSection?.ctaLabel ?? base.categoriesSection.ctaLabel,
+      cardCtaLabel: raw.categoriesSection?.cardCtaLabel ?? 'Explorer',
+      overrides: Array.isArray(raw.categoriesSection?.overrides)
+        ? raw.categoriesSection.overrides.map((o) => ({ ...o }))
+        : [],
+    },
+    collectionsSection: {
+      title: raw.collectionsSection?.title ?? base.collectionsSection.title,
+      subtitle: raw.collectionsSection?.subtitle ?? base.collectionsSection.subtitle,
+      ctaLabel: raw.collectionsSection?.ctaLabel ?? base.collectionsSection.ctaLabel,
+      columns: raw.collectionsSection?.columns ?? 'auto',
+      items: Array.isArray(raw.collectionsSection?.items)
+        ? raw.collectionsSection.items.map((c) => ({
+            ...c,
+            productIds: Array.isArray(c.productIds)
+              ? c.productIds.filter((pid): pid is string => typeof pid === 'string')
+              : [],
+          }))
+        : base.collectionsSection.items.map((c) => ({ ...c, productIds: [] })),
+    },
+    featuresSection: {
+      title: raw.featuresSection?.title ?? base.featuresSection.title,
+      subtitle: raw.featuresSection?.subtitle ?? base.featuresSection.subtitle,
+      items: Array.isArray(raw.featuresSection?.items)
+        ? raw.featuresSection.items.map((f) => ({ ...f }))
+        : base.featuresSection.items.map((f) => ({ ...f })),
+    },
+    featuredSection: { ...base.featuredSection, ...(raw.featuredSection || {}) },
+    arrivalsSection: { ...base.arrivalsSection, ...(raw.arrivalsSection || {}) },
+    newsletterSection: { ...base.newsletterSection, ...(raw.newsletterSection || {}) },
+    footer: { ...base.footer, ...(raw.footer || {}) },
+    updatedAt: raw.updatedAt,
+  };
+}
+
 export interface AppSettings {
   platformName: string;
   country: string;
@@ -579,6 +1084,25 @@ export interface AppSettings {
   returnPolicyDays: number;
   activeDemoRole: RoleCode;
   attributionRules?: AttributionRules;
+  marketplaceCms?: MarketplaceCmsConfig;
+}
+
+export interface PaymentWebhookEventRecord {
+  id: string;
+  providerId: string;
+  eventId: string;
+  reference: string;
+  amountXof: number;
+  currency: string;
+  outcome:
+    | 'CONFIRMED'
+    | 'DUPLICATE'
+    | 'REJECTED_AMOUNT'
+    | 'REJECTED_CURRENCY'
+    | 'UNKNOWN_REF'
+    | 'IGNORED_STATUS';
+  note: string;
+  receivedAt: string;
 }
 
 export interface DatabaseState {
@@ -597,6 +1121,7 @@ export interface DatabaseState {
   expenses: ExpenseRecord[];
   refunds?: RefundRecord[];
   reconciliations?: ReconciliationRecord[];
+  webhookEvents?: PaymentWebhookEventRecord[];
   ledger: FinancialLedgerEntry[];
   communications: CommunicationLog[];
   auditLogs: AuditLog[];

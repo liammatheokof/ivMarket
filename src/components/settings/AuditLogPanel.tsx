@@ -390,7 +390,7 @@ export function AuditLogPanel({
       )}
 
       {/* Journal d'audit immuable */}
-      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <div className="bg-white border border-slate-300/80 rounded-xl overflow-hidden shadow-[0_12px_34px_-12px_rgba(15,23,42,0.18),0_3px_10px_-3px_rgba(15,23,42,0.08)] transition-shadow duration-200 hover:shadow-[0_22px_52px_-16px_rgba(15,23,42,0.26)]">
         <div className="px-5 py-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-slate-900">

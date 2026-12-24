@@ -2,6 +2,8 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import type express from 'express';
+import { sniffImageType } from './imageValidation.ts';
+import { isTokenIdRevoked, revokeTokenId } from './sessionRevocation.ts';
 
 export interface NotificationPrefs {
   orderUpdates: boolean;
@@ -19,6 +21,7 @@ export interface CustomerRecord {
   avatarDataUrl?: string | null;
   notificationPrefs?: NotificationPrefs;
   notificationsReadIds?: string[];
+  tokenVersion?: number;
   salt: string;
   passwordHash: string;
   createdAt: string;
@@ -96,12 +99,20 @@ export function validateAvatarDataUrl(raw: string | null | undefined): string | 
       { status: 400, fieldErrors: { avatarDataUrl: 'Image JPEG, PNG ou WebP uniquement.' } }
     );
   }
-  const approxBytes = Math.floor((match[2].length * 3) / 4);
-  if (approxBytes > MAX_AVATAR_BYTES) {
+  const buffer = Buffer.from(match[2], 'base64');
+  if (buffer.length > MAX_AVATAR_BYTES) {
     throw Object.assign(new Error('Image trop volumineuse (350 Ko maximum).'), {
       status: 400,
       fieldErrors: { avatarDataUrl: 'Choisissez une image plus légère (max 350 Ko).' },
     });
+  }
+  const declaredMime = `image/${match[1] === 'jpg' ? 'jpeg' : match[1]}`;
+  const sniffed = sniffImageType(buffer);
+  if (!sniffed || sniffed.mime !== declaredMime) {
+    throw Object.assign(
+      new Error('Signature binaire de l’image invalide (JPEG, PNG ou WebP requis).'),
+      { status: 400, fieldErrors: { avatarDataUrl: 'Le fichier fourni n’est pas une image valide.' } }
+    );
   }
   return raw;
 }
@@ -154,6 +165,7 @@ export function registerCustomer(input: {
     avatarDataUrl: null,
     notificationPrefs: { ...DEFAULT_PREFS },
     notificationsReadIds: [],
+    tokenVersion: 0,
     salt,
     passwordHash,
     createdAt: now,
@@ -245,6 +257,7 @@ export function changeCustomerPassword(
   const newHash = hashPassword(newPassword, newSalt).toString('hex');
   customers[idx] = {
     ...current,
+    tokenVersion: (current.tokenVersion ?? 0) + 1,
     salt: newSalt,
     passwordHash: newHash,
     updatedAt: new Date().toISOString(),
@@ -292,10 +305,13 @@ export function getCustomerById(customerId: string): PublicCustomer | null {
 }
 
 export function issueCustomerSessionToken(customer: PublicCustomer): string {
+  const record = readCustomers().find((c) => c.id === customer.id);
   const payload = {
     sub: customer.id,
     email: customer.email,
     scope: 'CUSTOMER',
+    jti: crypto.randomBytes(12).toString('hex'),
+    tv: record?.tokenVersion ?? 0,
     exp: Date.now() + TOKEN_TTL_MS,
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
@@ -306,7 +322,12 @@ export function issueCustomerSessionToken(customer: PublicCustomer): string {
   return `${TOKEN_PREFIX}.${encoded}.${sig}`;
 }
 
-export function verifyCustomerSessionToken(token: string | undefined): PublicCustomer | null {
+function decodeVerifiedCustomerPayload(token: string | undefined): {
+  sub: string;
+  jti?: string;
+  tv?: number;
+  exp: number;
+} | null {
   if (!token) return null;
   const parts = token.split('.');
   if (parts.length !== 3 || parts[0] !== TOKEN_PREFIX) return null;
@@ -321,14 +342,36 @@ export function verifyCustomerSessionToken(token: string | undefined): PublicCus
     const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf-8')) as {
       sub?: string;
       scope?: string;
+      jti?: string;
+      tv?: number;
       exp?: number;
     };
     if (payload.scope !== 'CUSTOMER' || !payload.sub || !payload.exp || Date.now() > payload.exp) {
       return null;
     }
-    return getCustomerById(payload.sub);
+    return { sub: payload.sub, jti: payload.jti, tv: payload.tv, exp: payload.exp };
   } catch {
     return null;
+  }
+}
+
+export function verifyCustomerSessionToken(token: string | undefined): PublicCustomer | null {
+  const payload = decodeVerifiedCustomerPayload(token);
+  if (!payload) return null;
+  if (isTokenIdRevoked(payload.jti)) return null;
+  const record = readCustomers().find((c) => c.id === payload.sub);
+  if (!record) return null;
+  if ((payload.tv ?? 0) !== (record.tokenVersion ?? 0)) return null;
+  return toPublicCustomer(record);
+}
+
+export function revokeCustomerSessionFromRequest(req: express.Request): void {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return;
+  const token = header.slice('Bearer '.length).trim();
+  const payload = decodeVerifiedCustomerPayload(token);
+  if (payload?.jti) {
+    revokeTokenId(payload.jti, payload.exp);
   }
 }
 

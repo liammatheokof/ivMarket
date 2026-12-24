@@ -1,7 +1,4 @@
 import express from 'express';
-import fs from 'fs';
-import path from 'path';
-import crypto from 'crypto';
 import { z } from 'zod';
 import {
   ALLOWED_SUBORDER_TRANSITIONS,
@@ -13,35 +10,10 @@ import {
 import { generateId, loadState, withTransaction } from '../store.ts';
 import { availableToSell, isOfferStale, recomputeOrderOverallStatus } from '../engine.ts';
 import { pushAudit } from '../lib/audit.ts';
-import { uploadProofMediaToSupabase } from '../supabase.ts';
+import { savePrivateProofPhoto } from '../lib/proofStorage.ts';
 import { requirePermission } from '../middleware/auth.ts';
 
 export const portalsRouter = express.Router();
-
-const PROOF_UPLOAD_DIR = path.resolve(process.cwd(), 'public/uploads/proofs');
-const MAX_PROOF_BYTES = 3 * 1024 * 1024; // 3 MB
-
-function sniffImageType(buf: Buffer): { mime: string; ext: string } | null {
-  if (buf.length < 12) return null;
-  if (
-    buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
-    buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50
-  ) {
-    return { mime: 'image/webp', ext: 'webp' };
-  }
-  const ftyp = buf.subarray(4, 8).toString('ascii');
-  const brand = buf.subarray(8, 12).toString('ascii');
-  if (ftyp === 'ftyp' && ['avif', 'avis', 'mif1', 'msf1'].includes(brand)) {
-    return { mime: 'image/avif', ext: 'avif' };
-  }
-  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
-    return { mime: 'image/png', ext: 'png' };
-  }
-  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
-    return { mime: 'image/jpeg', ext: 'jpg' };
-  }
-  return null;
-}
 
 function maskCustomerName(fullName: string): string {
   const parts = fullName.trim().split(/\s+/).filter(Boolean);
@@ -619,31 +591,13 @@ portalsRouter.post('/courier/suborders/:id/deliver', requirePermission('courier_
 
   let savedPhotoUrl: string | null = null;
   if (parsed.data.photoDataUrl) {
-    const match = /^data:(image\/(?:webp|avif|png|jpeg));base64,([A-Za-z0-9+/=]+)$/.exec(parsed.data.photoDataUrl);
-    if (!match) {
-      res.status(400).json({ error: 'Format justificatif non autorisé (WebP, AVIF, PNG ou JPEG).' });
+    try {
+      const saved = await savePrivateProofPhoto(parsed.data.photoDataUrl, 'pod', String(req.params.id));
+      savedPhotoUrl = saved.url;
+    } catch (err: unknown) {
+      const e = err as { status?: number; message?: string };
+      res.status(e.status || 400).json({ error: e.message || 'Photo justificative invalide.' });
       return;
-    }
-    const buffer = Buffer.from(match[2], 'base64');
-    if (buffer.length > MAX_PROOF_BYTES) {
-      res.status(400).json({ error: 'Photo trop volumineuse (3 Mo maximum).' });
-      return;
-    }
-    const sniffed = sniffImageType(buffer);
-    if (!sniffed || sniffed.mime !== match[1]) {
-      res.status(400).json({ error: 'Signature binaire de la photo invalide.' });
-      return;
-    }
-    const safeId = String(req.params.id).replace(/[^a-zA-Z0-9_-]/g, '');
-    const hash = crypto.createHash('sha256').update(buffer).digest('hex').slice(0, 10);
-    const filename = `pod-${safeId}-${hash}.${sniffed.ext}`;
-    const sbUrl = await uploadProofMediaToSupabase(filename, buffer, sniffed.mime);
-    if (sbUrl) {
-      savedPhotoUrl = sbUrl;
-    } else {
-      fs.mkdirSync(PROOF_UPLOAD_DIR, { recursive: true });
-      fs.writeFileSync(path.join(PROOF_UPLOAD_DIR, filename), buffer);
-      savedPhotoUrl = `/uploads/proofs/${filename}`;
     }
   }
 

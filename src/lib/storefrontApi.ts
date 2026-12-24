@@ -1,4 +1,4 @@
-import type { PaymentMethod } from '../../shared/types.ts';
+import type { MarketplaceCmsConfig, PaymentMethod } from '../../shared/types.ts';
 
 export type PublicAvailability = 'IN_STOCK' | 'LOW_STOCK' | 'TO_CONFIRM' | 'OUT_OF_STOCK';
 
@@ -47,6 +47,7 @@ export interface StorefrontCatalogPayload {
     returnPolicyDays: number;
     multiSupplierShippingRule: 'PER_SUBORDER' | 'GROUPED_FLAT';
   };
+  cms?: MarketplaceCmsConfig;
   categories: StorefrontCategory[];
   products: StorefrontProduct[];
   deliveryZones: StorefrontZone[];

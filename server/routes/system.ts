@@ -40,16 +40,18 @@ systemRouter.get('/supabase/status', requirePermission('settings', { useRealRole
 });
 
 systemRouter.get('/supabase/sql', requirePermission('settings', { useRealRoleOnly: true }), (req, res) => {
-  const file: '001' | '002' | '003' | '004' | '005' =
-    req.query.file === '005'
-      ? '005'
-      : req.query.file === '004'
-        ? '004'
-        : req.query.file === '003'
-          ? '003'
-          : req.query.file === '002'
-            ? '002'
-            : '001';
+  const file: '001' | '002' | '003' | '004' | '005' | '006' =
+    req.query.file === '006'
+      ? '006'
+      : req.query.file === '005'
+        ? '005'
+        : req.query.file === '004'
+          ? '004'
+          : req.query.file === '003'
+            ? '003'
+            : req.query.file === '002'
+              ? '002'
+              : '001';
   const sql = getMigrationSql(file);
   res.json({ file, sql });
 });

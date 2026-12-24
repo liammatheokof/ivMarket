@@ -6,6 +6,7 @@ import {
   ALLOWED_SUBORDER_TRANSITIONS,
   DISPUTE_CATEGORY_LABELS,
   ORDER_STATUS_LABELS,
+  mergeMarketplaceCms,
   type DisputeCategory,
   type OrderStatus,
   type PaymentMethod,
@@ -21,6 +22,7 @@ import {
   issueCustomerSessionToken,
   markCustomerNotificationsRead,
   registerCustomer,
+  revokeCustomerSessionFromRequest,
   updateCustomerProfile,
   verifyCustomerCredentials,
 } from '../lib/customerAuth.ts';
@@ -152,6 +154,7 @@ storefrontRouter.get('/catalog', (_req, res) => {
       returnPolicyDays: state.settings.returnPolicyDays,
       multiSupplierShippingRule: state.settings.multiSupplierShippingRule,
     },
+    cms: mergeMarketplaceCms(state.settings.marketplaceCms),
     categories,
     products: publishedProducts,
     deliveryZones,
@@ -491,7 +494,8 @@ storefrontRouter.post('/auth/login', (req, res) => {
   res.json({ token, customer });
 });
 
-storefrontRouter.post('/auth/logout', (_req, res) => {
+storefrontRouter.post('/auth/logout', (req, res) => {
+  revokeCustomerSessionFromRequest(req);
   res.json({ ok: true });
 });
 

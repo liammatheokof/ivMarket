@@ -1,5 +1,12 @@
 import { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import { Download, Plus, CheckCircle2 } from 'lucide-react';
+import {
+  ELEVATED_SURFACE,
+  ELEVATED_TABLE_CARD,
+  buttonHover,
+  buttonTap,
+} from '../lib/animations.ts';
 import {
   PAYMENT_METHOD_LABELS,
   formatDateTime,
@@ -364,15 +371,17 @@ export function FinanceView({
             <Plus className="w-3.5 h-3.5" />
             Dépense
           </button>
-          <button
+          <motion.button
             type="button"
             onClick={handleExportMonthlyCsv}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-800 hover:bg-slate-50 whitespace-nowrap"
+            whileHover={buttonHover}
+            whileTap={buttonTap}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-800 hover:border-teal-400 shadow-[0_6px_18px_-8px_rgba(15,23,42,0.2)] whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             Rapport mensuel
-          </button>
-          <button
+          </motion.button>
+          <motion.button
             type="button"
             onClick={async () => {
               try {
@@ -382,16 +391,18 @@ export function FinanceView({
                 notify('error', (err as Error).message);
               }
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 whitespace-nowrap"
+            whileHover={buttonHover}
+            whileTap={buttonTap}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 shadow-[0_10px_24px_-8px_rgba(15,23,42,0.45)] whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             Exporter CSV
-          </button>
+          </motion.button>
         </div>
       </div>
 
       {/* Synthèse financière stricte */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 bg-white border border-slate-200 rounded-lg divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+      <div className={`grid grid-cols-2 lg:grid-cols-5 rounded-xl divide-y lg:divide-y-0 lg:divide-x divide-slate-200 ${ELEVATED_SURFACE}`}>
         {[
           { label: 'Commandé (GMV)', value: metrics.orderedGmvXof, color: 'text-slate-900' },
           { label: 'Encaissé réel', value: metrics.cashCollectedXof, color: 'text-emerald-700' },
@@ -433,7 +444,7 @@ export function FinanceView({
 
       {/* ENCAISSEMENTS & COD */}
       {subTab === 'PAYMENTS' && (
-        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <div className={ELEVATED_TABLE_CARD}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -526,7 +537,7 @@ export function FinanceView({
       {/* RÈGLEMENTS FOURNISSEURS */}
       {subTab === 'SETTLEMENTS' && (
         <div className="space-y-6">
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className={ELEVATED_TABLE_CARD}>
             <div className="px-5 py-3.5 border-b border-slate-200">
               <p className="text-sm font-semibold text-slate-900">Soldes à reverser aux fournisseurs</p>
               <p className="text-xs text-slate-500">
@@ -571,7 +582,7 @@ export function FinanceView({
             )}
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className={ELEVATED_TABLE_CARD}>
             <div className="px-5 py-3.5 border-b border-slate-200">
               <p className="text-sm font-semibold text-slate-900">Historique des règlements validés (verrouillés)</p>
             </div>
@@ -612,7 +623,7 @@ export function FinanceView({
 
       {/* REMBOURSEMENTS CLIENTS */}
       {subTab === 'REFUNDS' && (
-        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <div className={ELEVATED_TABLE_CARD}>
           {refunds.length === 0 ? (
             <p className="px-5 py-8 text-center text-xs text-slate-500">
               Aucun remboursement enregistré.
@@ -663,7 +674,7 @@ export function FinanceView({
 
       {/* GRAND LIVRE IMMUABLE */}
       {subTab === 'LEDGER' && (
-        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <div className={ELEVATED_TABLE_CARD}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -701,7 +712,7 @@ export function FinanceView({
 
       {/* DÉPENSES */}
       {subTab === 'EXPENSES' && (
-        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <div className={ELEVATED_TABLE_CARD}>
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 font-medium">

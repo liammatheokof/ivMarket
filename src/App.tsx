@@ -36,6 +36,9 @@ const FinanceView = lazy(() =>
 const SettingsView = lazy(() =>
   import('./views/SettingsView.tsx').then((m) => ({ default: m.SettingsView }))
 );
+const CmsView = lazy(() =>
+  import('./views/CmsView.tsx').then((m) => ({ default: m.CmsView }))
+);
 const SupplierPortalView = lazy(() =>
   import('./views/SupplierPortalView.tsx').then((m) => ({ default: m.SupplierPortalView }))
 );
@@ -359,6 +362,14 @@ export default function App() {
                 )}
                 {activeNav === 'logistics' && <LogisticsView data={data} onRefresh={loadData} notify={notify} />}
                 {activeNav === 'finance' && <FinanceView data={data} onRefresh={loadData} notify={notify} />}
+                {activeNav === 'cms' && (
+                  <CmsView
+                    data={data}
+                    onRefresh={loadData}
+                    onOpenStorefront={() => switchSurface('storefront')}
+                    notify={notify}
+                  />
+                )}
                 {activeNav === 'settings' && <SettingsView data={data} onRefresh={loadData} notify={notify} />}
               </Suspense>
               </ErrorBoundary>

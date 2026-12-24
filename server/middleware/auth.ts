@@ -5,7 +5,8 @@ import type express from 'express';
 import { hasPermission, type RoleCode } from '../../shared/types.ts';
 import { loadState } from '../store.ts';
 import { getSupabaseClient } from '../supabase.ts';
-import { verifyStaffCredentials } from '../lib/staffUsers.ts';
+import { getStaffSessionState, verifyStaffCredentials } from '../lib/staffUsers.ts';
+import { isTokenIdRevoked, revokeTokenId } from '../lib/sessionRevocation.ts';
 
 export interface AuthContext {
   userId: string;
@@ -96,7 +97,9 @@ export function isLocalAdminConfigured(): boolean {
 }
 
 export function getLocalAdminEmail(): string | null {
-  if (isEnvPasscodeConfigured()) return 'admin@babisource.ci';
+  if (isEnvPasscodeConfigured()) {
+    return process.env.ADMIN_EMAIL?.trim().toLowerCase() || 'admin@babisource.ci';
+  }
   return readLocalAdmin()?.email || null;
 }
 
@@ -143,20 +146,27 @@ export function verifyLocalAdminCredentials(
   role: RoleCode;
   supplierId?: string | null;
   courierId?: string | null;
+  tokenVersion?: number;
 } | null {
+  const normalizedEmail = email.trim().toLowerCase();
   const envPasscode = process.env.ADMIN_PASSCODE?.trim();
+  const allowedEnvEmail = (process.env.ADMIN_EMAIL?.trim().toLowerCase() || 'admin@babisource.ci');
   if (envPasscode && safeEqualText(password, envPasscode)) {
+    if (normalizedEmail && normalizedEmail !== allowedEnvEmail) {
+      return null;
+    }
     return {
       userId: 'local-env-admin',
-      email: email.trim().toLowerCase() || 'admin@babisource.ci',
+      email: allowedEnvEmail,
       displayName: 'Super Administrateur',
       role: 'SUPER_ADMIN',
       supplierId: null,
       courierId: null,
+      tokenVersion: 0,
     };
   }
   const rec = readLocalAdmin();
-  if (rec && email.trim().toLowerCase() === rec.email) {
+  if (rec && normalizedEmail === rec.email) {
     const candidateHash = hashPassword(password, rec.salt);
     const expectedHash = Buffer.from(rec.passwordHash, 'hex');
     if (candidateHash.length === expectedHash.length && crypto.timingSafeEqual(candidateHash, expectedHash)) {
@@ -167,12 +177,15 @@ export function verifyLocalAdminCredentials(
         role: 'SUPER_ADMIN',
         supplierId: null,
         courierId: null,
+        tokenVersion: 0,
       };
     }
     return null;
   }
   return verifyStaffCredentials(email, password);
 }
+
+const RESERVED_LOCAL_ADMIN_IDS = new Set(['local-env-admin', 'local-claimed-admin']);
 
 export function issueLocalSessionToken(user: {
   userId: string;
@@ -181,6 +194,7 @@ export function issueLocalSessionToken(user: {
   role: RoleCode;
   supplierId?: string | null;
   courierId?: string | null;
+  tokenVersion?: number;
 }): string {
   const payload = {
     uid: user.userId,
@@ -189,6 +203,8 @@ export function issueLocalSessionToken(user: {
     role: user.role,
     sid: user.supplierId ?? null,
     cid: user.courierId ?? null,
+    jti: crypto.randomBytes(12).toString('hex'),
+    tv: user.tokenVersion ?? 0,
     exp: Date.now() + TOKEN_TTL_MS,
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
@@ -196,7 +212,17 @@ export function issueLocalSessionToken(user: {
   return `${TOKEN_PREFIX}.${encoded}.${sig}`;
 }
 
-function verifyLocalSessionToken(token: string): Omit<AuthContext, 'effectiveRole'> | null {
+function decodeVerifiedLocalPayload(token: string): {
+  uid: string;
+  email: string;
+  name: string;
+  role: RoleCode;
+  sid?: string | null;
+  cid?: string | null;
+  jti?: string;
+  tv?: number;
+  exp: number;
+} | null {
   const parts = token.split('.');
   if (parts.length !== 3 || parts[0] !== TOKEN_PREFIX) return null;
   const [, encoded, sig] = parts;
@@ -213,21 +239,48 @@ function verifyLocalSessionToken(token: string): Omit<AuthContext, 'effectiveRol
       role: RoleCode;
       sid?: string | null;
       cid?: string | null;
+      jti?: string;
+      tv?: number;
       exp: number;
     };
     if (!payload.exp || Date.now() > payload.exp) return null;
     if (!VALID_ROLES.has(payload.role)) return null;
-    return {
-      userId: payload.uid,
-      email: payload.email,
-      displayName: payload.name,
-      role: payload.role,
-      supplierId: payload.sid ?? null,
-      courierId: payload.cid ?? null,
-      authSource: 'local_admin',
-    };
+    return payload;
   } catch {
     return null;
+  }
+}
+
+function verifyLocalSessionToken(token: string): Omit<AuthContext, 'effectiveRole'> | null {
+  const payload = decodeVerifiedLocalPayload(token);
+  if (!payload) return null;
+  if (isTokenIdRevoked(payload.jti)) return null;
+
+  // Vérifie que les comptes staff locaux existent toujours, sont actifs et n'ont pas changé de mot de passe/rôle
+  if (!RESERVED_LOCAL_ADMIN_IDS.has(payload.uid)) {
+    const staffState = getStaffSessionState(payload.uid);
+    if (staffState && (!staffState.isActive || staffState.tokenVersion !== (payload.tv ?? 0))) {
+      return null;
+    }
+  }
+
+  return {
+    userId: payload.uid,
+    email: payload.email,
+    displayName: payload.name,
+    role: payload.role,
+    supplierId: payload.sid ?? null,
+    courierId: payload.cid ?? null,
+    authSource: 'local_admin',
+  };
+}
+
+export function revokeLocalSessionTokenFromRequest(req: express.Request): void {
+  const token = extractBearer(req);
+  if (!token || !token.startsWith(`${TOKEN_PREFIX}.`)) return;
+  const payload = decodeVerifiedLocalPayload(token);
+  if (payload?.jti) {
+    revokeTokenId(payload.jti, payload.exp);
   }
 }
 
@@ -237,45 +290,49 @@ async function verifySupabaseBearerToken(token: string): Promise<Omit<AuthContex
   const { data, error } = await sb.auth.getUser(token);
   if (error || !data?.user) return null;
 
-  let resolvedRole: RoleCode = 'ORDER_OPERATOR';
-  let supplierId: string | null = null;
-  let courierId: string | null = null;
-  // Lecture sécurisée du rôle depuis public.user_roles (migration 002 & 005)
+  // Lecture stricte du rôle depuis public.user_roles — aucun rôle staff accordé par défaut.
   const { data: roleRows, error: roleErr } = await sb
     .from('user_roles')
-    .select('role_code')
+    .select('role_code, supplier_id, courier_id')
     .eq('user_id', data.user.id);
 
-  if (!roleErr && roleRows && roleRows.length > 0) {
-    const codes = roleRows.map((r) => r.role_code as RoleCode);
-    const priority: RoleCode[] = [
-      'SUPER_ADMIN',
-      'ADMIN',
-      'FINANCE_MANAGER',
-      'CATALOG_MANAGER',
-      'LOGISTICS_MANAGER',
-      'ORDER_OPERATOR',
-      'CUSTOMER_SUPPORT',
-      'SUPPLIER',
-      'COURIER',
-    ];
-    const match = priority.find((p) => codes.includes(p));
-    if (!match) return null;
-    resolvedRole = match;
-
-    if (resolvedRole === 'SUPPLIER' || resolvedRole === 'COURIER') {
-      const { data: prof } = await sb
-        .from('profiles')
-        .select('supplier_id, courier_id')
-        .eq('id', data.user.id)
-        .maybeSingle();
-      if (prof) {
-        supplierId = (prof.supplier_id as string | null) ?? null;
-        courierId = (prof.courier_id as string | null) ?? null;
-      }
-    }
-  } else if (roleErr) {
+  if (roleErr || !roleRows || roleRows.length === 0) {
     return null;
+  }
+
+  const priority: RoleCode[] = [
+    'SUPER_ADMIN',
+    'ADMIN',
+    'FINANCE_MANAGER',
+    'CATALOG_MANAGER',
+    'LOGISTICS_MANAGER',
+    'ORDER_OPERATOR',
+    'CUSTOMER_SUPPORT',
+    'SUPPLIER',
+    'COURIER',
+  ];
+  const codes = roleRows.map((r) => r.role_code as RoleCode);
+  const resolvedRole = priority.find((p) => codes.includes(p));
+  if (!resolvedRole) return null;
+
+  // Vérifie que le compte n'est pas désactivé dans profiles
+  const { data: prof } = await sb
+    .from('profiles')
+    .select('is_active')
+    .eq('id', data.user.id)
+    .maybeSingle();
+  if (prof && prof.is_active === false) {
+    return null;
+  }
+
+  let supplierId: string | null = null;
+  let courierId: string | null = null;
+  if (resolvedRole === 'SUPPLIER') {
+    const row = roleRows.find((r) => r.role_code === 'SUPPLIER');
+    supplierId = (row?.supplier_id as string | null) ?? null;
+  } else if (resolvedRole === 'COURIER') {
+    const row = roleRows.find((r) => r.role_code === 'COURIER');
+    courierId = (row?.courier_id as string | null) ?? null;
   }
 
   return {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bell, Moon, ShoppingBag, Sun, User } from 'lucide-react';
+import type { MarketplaceCmsConfig } from '../../../shared/types.ts';
 import { CustomerAvatar } from './CustomerAvatar.tsx';
 
 export type StorefrontRoute =
@@ -21,6 +22,8 @@ export function MarketplaceHeader({
   customerAvatarUrl = null,
   unreadNotifications = 0,
   darkMode = false,
+  cmsAnnouncementBar,
+  cmsNavigation,
   onToggleDarkMode,
   onNavigate,
   onOpenNotifications,
@@ -34,6 +37,8 @@ export function MarketplaceHeader({
   customerAvatarUrl?: string | null;
   unreadNotifications?: number;
   darkMode?: boolean;
+  cmsAnnouncementBar?: MarketplaceCmsConfig['announcementBar'];
+  cmsNavigation?: MarketplaceCmsConfig['navigation'];
   onToggleDarkMode?: () => void;
   onNavigate: (route: StorefrontRoute) => void;
   onOpenNotifications?: () => void;
@@ -85,78 +90,122 @@ export function MarketplaceHeader({
     };
   }, []);
 
+  const navTabs = (cmsNavigation?.tabs || [
+    { id: 'home' as const, label: 'Accueil', visible: true },
+    { id: 'catalog' as const, label: 'Catalogue', visible: true },
+    { id: 'track' as const, label: 'Suivi', visible: true },
+    { id: 'account' as const, label: 'Mon compte', visible: true },
+  ]).filter((t) => t.visible);
+
+  const showDarkToggle = Boolean(onToggleDarkMode && (cmsNavigation?.showDarkModeToggle ?? true));
+
+  const renderTabButton = (tab: (typeof navTabs)[number], mobile = false) => {
+    const isActive =
+      tab.id === 'home'
+        ? activeRoute === 'home'
+        : tab.id === 'catalog'
+          ? activeRoute === 'catalog' || activeRoute === 'product'
+          : tab.id === 'track'
+            ? activeRoute === 'track'
+            : isAuthActive;
+
+    const handleClick = () => {
+      if (tab.id === 'account') onNavigate(customerName ? 'account' : 'login');
+      else onNavigate(tab.id);
+    };
+
+    const label = tab.id === 'account' ? (customerName ? tab.label : 'Connexion') : tab.label;
+
+    if (mobile) {
+      return (
+        <button
+          key={tab.id}
+          type="button"
+          onClick={handleClick}
+          className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+            isActive ? 'text-slate-900 dark:text-neutral-100 font-semibold' : ''
+          }`}
+        >
+          {tab.id === 'account' && customerName && (
+            <CustomerAvatar fullName={customerName} avatarDataUrl={customerAvatarUrl} size="xs" />
+          )}
+          <span>{label}</span>
+        </button>
+      );
+    }
+
+    return (
+      <button
+        key={tab.id}
+        type="button"
+        onClick={handleClick}
+        className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors ${
+          isActive
+            ? 'text-slate-900 dark:text-neutral-100 underline underline-offset-8 decoration-slate-900 dark:decoration-teal-400'
+            : 'hover:text-slate-900 dark:hover:text-neutral-100'
+        }`}
+      >
+        {tab.id === 'account' &&
+          (customerName ? (
+            <CustomerAvatar fullName={customerName} avatarDataUrl={customerAvatarUrl} size="xs" />
+          ) : (
+            <User className="w-3.5 h-3.5 shrink-0" />
+          ))}
+        <span>{label}</span>
+      </button>
+    );
+  };
+
   return (
     <header className="sticky top-0 z-40 bg-white/95 dark:bg-neutral-950/95 backdrop-blur-sm border-b border-slate-200/80 dark:border-neutral-800 transition-colors">
+      {cmsAnnouncementBar?.enabled && cmsAnnouncementBar.text && (
+        <div className="bg-slate-900 dark:bg-teal-950 text-white text-[11px] sm:text-xs px-4 py-1.5 flex flex-wrap items-center justify-center gap-2 text-center">
+          <span>{cmsAnnouncementBar.text}</span>
+          {cmsAnnouncementBar.ctaLabel && (
+            <button
+              type="button"
+              onClick={() =>
+                onNavigate(
+                  cmsAnnouncementBar.ctaTarget === 'account'
+                    ? customerName
+                      ? 'account'
+                      : 'login'
+                    : cmsAnnouncementBar.ctaTarget
+                )
+              }
+              className="underline underline-offset-2 text-teal-300 hover:text-teal-200 font-semibold whitespace-nowrap"
+            >
+              {cmsAnnouncementBar.ctaLabel}
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-6">
-        {/* Zone 1 : Marque seule */}
+        {/* Zone 1 : Marque (+ sous-titre optionnel CMS) */}
         <button
           type="button"
           onClick={() => onNavigate('home')}
-          className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-neutral-100 whitespace-nowrap shrink-0 hover:opacity-80 transition-opacity"
+          className="flex flex-col items-start text-left whitespace-nowrap shrink-0 hover:opacity-80 transition-opacity"
         >
-          {platformName || 'BabiSource'}
+          <span className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-neutral-100 leading-none">
+            {platformName || 'BabiSource'}
+          </span>
+          {cmsNavigation?.brandTagline && (
+            <span className="text-[10px] font-medium text-slate-500 dark:text-neutral-400 tracking-wide mt-0.5 leading-none">
+              {cmsNavigation.brandTagline}
+            </span>
+          )}
         </button>
 
-        {/* Zone 2 : Liens concis sur une seule ligne */}
+        {/* Zone 2 : Onglets dynamiques depuis le CMS */}
         <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600 dark:text-neutral-400">
-          <button
-            type="button"
-            onClick={() => onNavigate('home')}
-            className={`whitespace-nowrap shrink-0 transition-colors ${
-              activeRoute === 'home'
-                ? 'text-slate-900 dark:text-neutral-100 underline underline-offset-8 decoration-slate-900 dark:decoration-teal-400'
-                : 'hover:text-slate-900 dark:hover:text-neutral-100'
-            }`}
-          >
-            Accueil
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('catalog')}
-            className={`whitespace-nowrap shrink-0 transition-colors ${
-              activeRoute === 'catalog' || activeRoute === 'product'
-                ? 'text-slate-900 dark:text-neutral-100 underline underline-offset-8 decoration-slate-900 dark:decoration-teal-400'
-                : 'hover:text-slate-900 dark:hover:text-neutral-100'
-            }`}
-          >
-            Catalogue
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('track')}
-            className={`whitespace-nowrap shrink-0 transition-colors ${
-              activeRoute === 'track'
-                ? 'text-slate-900 dark:text-neutral-100 underline underline-offset-8 decoration-slate-900 dark:decoration-teal-400'
-                : 'hover:text-slate-900 dark:hover:text-neutral-100'
-            }`}
-          >
-            Suivi
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate(customerName ? 'account' : 'login')}
-            className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors ${
-              isAuthActive
-                ? 'text-slate-900 dark:text-neutral-100 underline underline-offset-8 decoration-slate-900 dark:decoration-teal-400'
-                : 'hover:text-slate-900 dark:hover:text-neutral-100'
-            }`}
-          >
-            {customerName ? (
-              <CustomerAvatar
-                fullName={customerName}
-                avatarDataUrl={customerAvatarUrl}
-                size="xs"
-              />
-            ) : (
-              <User className="w-3.5 h-3.5 shrink-0" />
-            )}
-            <span>{customerName ? 'Mon compte' : 'Connexion'}</span>
-          </button>
+          {navTabs.map((tab) => renderTabButton(tab, false))}
         </nav>
 
         {/* Zone 3 : Thème + Notifications client (si connecté) + Panier */}
         <div className="flex items-center gap-2 shrink-0">
-          {onToggleDarkMode && (
+          {showDarkToggle && (
             <button
               type="button"
               onClick={onToggleDarkMode}
@@ -220,47 +269,7 @@ export function MarketplaceHeader({
 
       {/* Navigation mobile compacte */}
       <nav className="md:hidden border-t border-slate-100 dark:border-neutral-800 px-4 h-10 flex items-center justify-between text-xs font-medium text-slate-600 dark:text-neutral-400 overflow-x-auto gap-4">
-        <button
-          type="button"
-          onClick={() => onNavigate('home')}
-          className={`whitespace-nowrap shrink-0 ${activeRoute === 'home' ? 'text-slate-900 dark:text-neutral-100 font-semibold' : ''}`}
-        >
-          Accueil
-        </button>
-        <button
-          type="button"
-          onClick={() => onNavigate('catalog')}
-          className={`whitespace-nowrap shrink-0 ${
-            activeRoute === 'catalog' || activeRoute === 'product' ? 'text-slate-900 dark:text-neutral-100 font-semibold' : ''
-          }`}
-        >
-          Catalogue
-        </button>
-        <button
-          type="button"
-          onClick={() => onNavigate('track')}
-          className={`whitespace-nowrap shrink-0 ${activeRoute === 'track' ? 'text-slate-900 dark:text-neutral-100 font-semibold' : ''}`}
-        >
-          Suivi
-        </button>
-        <button
-          type="button"
-          onClick={() => onNavigate(customerName ? 'account' : 'login')}
-          className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${isAuthActive ? 'text-slate-900 dark:text-neutral-100 font-semibold' : ''}`}
-        >
-          {customerName ? (
-            <>
-              <CustomerAvatar
-                fullName={customerName}
-                avatarDataUrl={customerAvatarUrl}
-                size="xs"
-              />
-              <span>Compte</span>
-            </>
-          ) : (
-            <span>Connexion</span>
-          )}
-        </button>
+        {navTabs.map((tab) => renderTabButton(tab, true))}
       </nav>
     </header>
   );

@@ -1,6 +1,11 @@
 import express from 'express';
 import { z } from 'zod';
-import type { PaymentMethod, RoleCode } from '../../shared/types.ts';
+import {
+  isSafeCmsUrl,
+  mergeMarketplaceCms,
+  type PaymentMethod,
+  type RoleCode,
+} from '../../shared/types.ts';
 import { withTransaction } from '../store.ts';
 import { pushAudit } from '../lib/audit.ts';
 import { requirePermission } from '../middleware/auth.ts';
@@ -9,6 +14,178 @@ import { isProductionMode } from '../lib/env.ts';
 export const settingsRouter = express.Router();
 
 const PAYMENT_METHODS = ['COD', 'WAVE', 'ORANGE_MONEY', 'MTN_MOMO', 'MOOV_MONEY'] as const;
+
+const safeUrlSchema = z
+  .string()
+  .trim()
+  .max(600)
+  .refine((v) => isSafeCmsUrl(v), 'URL invalide (utilisez https://, http:// ou un chemin relatif /...)');
+
+const cmsRouteTargetSchema = z.enum(['home', 'catalog', 'track', 'account']);
+const cmsSectionKeySchema = z.enum([
+  'hero',
+  'categories',
+  'features',
+  'collections',
+  'featured',
+  'arrivals',
+  'newsletter',
+]);
+const cmsFeatureIconSchema = z.enum([
+  'check',
+  'truck',
+  'banknote',
+  'rotate',
+  'shield',
+  'sparkles',
+  'clock',
+  'headphones',
+]);
+
+const marketplaceCmsSchema = z.object({
+  announcementBar: z.object({
+    enabled: z.boolean(),
+    text: z.string().trim().max(240),
+    ctaLabel: z.string().trim().max(60),
+    ctaTarget: cmsRouteTargetSchema,
+  }),
+  navigation: z.object({
+    brandTagline: z.string().trim().max(60),
+    showDarkModeToggle: z.boolean(),
+    tabs: z
+      .array(
+        z.object({
+          id: cmsRouteTargetSchema,
+          label: z.string().trim().min(1).max(40),
+          visible: z.boolean(),
+        })
+      )
+      .min(1)
+      .max(8),
+  }),
+  sectionsOrder: z.array(cmsSectionKeySchema).min(1).max(12),
+  sectionsEnabled: z.object({
+    hero: z.boolean(),
+    categories: z.boolean(),
+    features: z.boolean(),
+    collections: z.boolean(),
+    featured: z.boolean(),
+    arrivals: z.boolean(),
+    newsletter: z.boolean(),
+  }),
+  hero: z.object({
+    badge: z.string().trim().max(100),
+    title: z.string().trim().min(2).max(140),
+    subtitle: z.string().trim().max(500),
+    imageUrl: safeUrlSchema,
+    imageAlt: z.string().trim().max(180),
+    primaryCtaLabel: z.string().trim().min(1).max(50),
+    primaryCtaTarget: cmsRouteTargetSchema,
+    primaryCtaStyle: z.enum(['solid', 'teal', 'white', 'outline']).optional(),
+    primaryCtaShowIcon: z.boolean().optional(),
+    primaryCtaCategoryId: z.string().trim().max(120).optional(),
+    secondaryCtaLabel: z.string().trim().max(50),
+    secondaryCtaTarget: cmsRouteTargetSchema,
+    secondaryCtaStyle: z.enum(['link', 'outline', 'soft']).optional(),
+    secondaryCtaCategoryId: z.string().trim().max(120).optional(),
+    layout: z.enum(['split', 'split_reversed', 'background']).optional(),
+    contentAlign: z.enum(['left', 'center']).optional(),
+    titleSize: z.enum(['normal', 'large', 'xlarge']).optional(),
+    themeVariant: z.enum(['light', 'dark', 'teal']).optional(),
+    imagePosition: z.enum(['center', 'top', 'bottom', 'left', 'right']).optional(),
+    overlayOpacity: z.coerce.number().int().min(0).max(85).optional(),
+    minHeight: z.enum(['compact', 'standard', 'tall']).optional(),
+    highlights: z.array(z.string().trim().max(60)).max(4).optional(),
+  }),
+  categoriesSection: z.object({
+    title: z.string().trim().min(1).max(100),
+    subtitle: z.string().trim().max(260),
+    ctaLabel: z.string().trim().max(50),
+    cardCtaLabel: z.string().trim().max(40).optional(),
+    overrides: z
+      .array(
+        z.object({
+          categoryId: z.string().trim().min(1).max(120),
+          title: z.string().trim().max(80).optional(),
+          description: z.string().trim().max(260).optional(),
+          imageUrl: safeUrlSchema.optional(),
+          visible: z.boolean(),
+          order: z.coerce.number().int().min(0).max(999),
+        })
+      )
+      .max(100),
+  }),
+  collectionsSection: z.object({
+    title: z.string().trim().min(1).max(100),
+    subtitle: z.string().trim().max(260),
+    ctaLabel: z.string().trim().max(50),
+    columns: z.enum(['auto', '2', '3']).optional(),
+    items: z
+      .array(
+        z.object({
+          id: z.string().trim().min(1).max(80),
+          badge: z.string().trim().max(50),
+          title: z.string().trim().min(1).max(100),
+          subtitle: z.string().trim().max(120),
+          description: z.string().trim().max(400),
+          imageUrl: safeUrlSchema,
+          ctaLabel: z.string().trim().max(50),
+          targetCategoryId: z.string().trim().min(1).max(120),
+          productIds: z.array(z.string().trim().min(1).max(120)).max(24).optional(),
+          visible: z.boolean(),
+        })
+      )
+      .max(24),
+  }),
+  featuresSection: z.object({
+    title: z.string().trim().min(1).max(120),
+    subtitle: z.string().trim().max(260),
+    items: z
+      .array(
+        z.object({
+          id: z.string().trim().min(1).max(80),
+          icon: cmsFeatureIconSchema,
+          title: z.string().trim().min(1).max(80),
+          description: z.string().trim().max(300),
+        })
+      )
+      .max(12),
+  }),
+  featuredSection: z.object({
+    title: z.string().trim().min(1).max(100),
+    subtitle: z.string().trim().max(260),
+    ctaLabel: z.string().trim().max(50),
+    maxItems: z.coerce.number().int().min(1).max(18),
+  }),
+  arrivalsSection: z.object({
+    eyebrow: z.string().trim().max(80),
+    title: z.string().trim().min(1).max(100),
+    ctaLabel: z.string().trim().max(50),
+    maxItems: z.coerce.number().int().min(1).max(12),
+  }),
+  newsletterSection: z.object({
+    eyebrow: z.string().trim().max(80),
+    title: z.string().trim().min(1).max(120),
+    description: z.string().trim().max(350),
+    placeholder: z.string().trim().max(80),
+    buttonLabel: z.string().trim().min(1).max(40),
+    interestLabel: z.string().trim().max(60),
+  }),
+  footer: z.object({
+    tagline: z.string().trim().max(350),
+    address: z.string().trim().max(160),
+    phone: z.string().trim().max(120),
+    whatsapp: z.string().trim().max(40),
+    email: z.string().trim().max(120),
+    paymentNoticeTitle: z.string().trim().max(80),
+    paymentLine1: z.string().trim().max(220),
+    paymentLine2: z.string().trim().max(220),
+    currencyNote: z.string().trim().max(80),
+    copyright: z.string().trim().max(120),
+    bottomNotice: z.string().trim().max(160),
+    showAdminLink: z.boolean(),
+  }),
+});
 
 const settingsPatchSchema = z.object({
   platformName: z.string().trim().min(2).max(80).optional(),
@@ -53,6 +230,7 @@ const settingsPatchSchema = z.object({
       excludedSupplierIds: z.array(z.string().trim().min(1).max(120)).max(200),
     })
     .optional(),
+  marketplaceCms: marketplaceCmsSchema.optional(),
 });
 
 settingsRouter.patch('/', requirePermission('settings', { useRealRoleOnly: true }), async (req, res) => {
@@ -160,6 +338,20 @@ settingsRouter.patch('/', requirePermission('settings', { useRealRoleOnly: true 
         changes.push({ label: 'Règles d’attribution', before: prevRules, after: nextRules });
         state.settings.attributionRules = nextNormalized;
       }
+    }
+    if (d.marketplaceCms !== undefined) {
+      const normalizedCms = mergeMarketplaceCms({
+        ...d.marketplaceCms,
+        updatedAt: new Date().toISOString(),
+      });
+      const prevSections = (state.settings.marketplaceCms?.sectionsOrder || []).join(',');
+      const nextSections = normalizedCms.sectionsOrder.join(',');
+      changes.push({
+        label: 'CMS Boutique publique',
+        before: prevSections || 'défaut',
+        after: `${nextSections} (${normalizedCms.collectionsSection.items.length} collections)`,
+      });
+      state.settings.marketplaceCms = normalizedCms;
     }
 
     for (const c of changes) {

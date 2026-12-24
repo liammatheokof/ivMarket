@@ -10,6 +10,7 @@ import {
   requireAuth,
   resetRateLimit,
   resolveAuthFromRequest,
+  revokeLocalSessionTokenFromRequest,
   verifyLocalAdminCredentials,
 } from '../middleware/auth.ts';
 import { getSupabaseClient } from '../supabase.ts';
@@ -122,6 +123,7 @@ authRouter.post('/login', (req, res) => {
   });
 });
 
-authRouter.post('/logout', requireAuth, (_req, res) => {
+authRouter.post('/logout', requireAuth, (req, res) => {
+  revokeLocalSessionTokenFromRequest(req);
   res.json({ ok: true });
 });

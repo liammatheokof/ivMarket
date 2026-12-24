@@ -87,18 +87,20 @@ export function getSupabaseClient(): SupabaseClient | null {
 }
 
 export function getMigrationSql(
-  file: "001" | "002" | "003" | "004" | "005" = "001",
+  file: "001" | "002" | "003" | "004" | "005" | "006" = "001",
 ): string {
   const filename =
-    file === "005"
-      ? "005_portals_rls_isolation.sql"
-      : file === "004"
-        ? "004_aftersales_refunds_reconciliation.sql"
-        : file === "003"
-          ? "003_catalog_brands_variants_atomic_rpc.sql"
-          : file === "002"
-            ? "002_auth_rbac_rls.sql"
-            : "001_babisource_schema.sql";
+    file === "006"
+      ? "006_security_rls_hardening_and_missing_tables.sql"
+      : file === "005"
+        ? "005_portals_rls_isolation.sql"
+        : file === "004"
+          ? "004_aftersales_refunds_reconciliation.sql"
+          : file === "003"
+            ? "003_catalog_brands_variants_atomic_rpc.sql"
+            : file === "002"
+              ? "002_auth_rbac_rls.sql"
+              : "001_babisource_schema.sql";
   const sqlPath = path.resolve(process.cwd(), "supabase/migrations", filename);
   if (fs.existsSync(sqlPath)) {
     return fs.readFileSync(sqlPath, "utf-8");
@@ -132,27 +134,61 @@ export async function uploadProductMediaToSupabase(
   }
 }
 
+const PRIVATE_PROOFS_BUCKET = "private-proofs";
+
 export async function uploadProofMediaToSupabase(
   filename: string,
   buffer: Buffer,
   contentType: string,
+): Promise<boolean> {
+  const sb = getSupabaseClient();
+  if (!sb) return false;
+  try {
+    const objectPath = `proofs/${filename}`;
+    const { error } = await sb.storage
+      .from(PRIVATE_PROOFS_BUCKET)
+      .upload(objectPath, buffer, {
+        contentType,
+        upsert: true,
+        cacheControl: "3600",
+      });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function downloadProofMediaFromSupabase(
+  filename: string,
+): Promise<Buffer | null> {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+  try {
+    const objectPath = `proofs/${filename}`;
+    const { data, error } = await sb.storage
+      .from(PRIVATE_PROOFS_BUCKET)
+      .download(objectPath);
+    if (error || !data) return null;
+    const arrayBuffer = await data.arrayBuffer();
+    return Buffer.from(arrayBuffer);
+  } catch {
+    return null;
+  }
+}
+
+export async function createProofSignedUrl(
+  filename: string,
+  expiresInSeconds = 120,
 ): Promise<string | null> {
   const sb = getSupabaseClient();
   if (!sb) return null;
   try {
     const objectPath = `proofs/${filename}`;
-    const { error } = await sb.storage
-      .from("product-media")
-      .upload(objectPath, buffer, {
-        contentType,
-        upsert: true,
-        cacheControl: "31536000",
-      });
-    if (error) {
-      return null;
-    }
-    const { data } = sb.storage.from("product-media").getPublicUrl(objectPath);
-    return data?.publicUrl || null;
+    const { data, error } = await sb.storage
+      .from(PRIVATE_PROOFS_BUCKET)
+      .createSignedUrl(objectPath, expiresInSeconds);
+    if (error || !data?.signedUrl) return null;
+    return data.signedUrl;
   } catch {
     return null;
   }

@@ -91,7 +91,7 @@ export function SettingsView({
     tablesExpected: number;
   } | null>(null);
   const [sbLoading, setSbLoading] = useState(false);
-  const [copiedSql, setCopiedSql] = useState<'001' | '002' | '003' | '004' | '005' | null>(null);
+  const [copiedSql, setCopiedSql] = useState<'001' | '002' | '003' | '004' | '005' | '006' | null>(null);
 
   useEffect(() => {
     setSettings(data.settings);
@@ -115,7 +115,7 @@ export function SettingsView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleCopySql = async (file: '001' | '002' | '003' | '004' | '005') => {
+  const handleCopySql = async (file: '001' | '002' | '003' | '004' | '005' | '006') => {
     try {
       const { sql } = await api.supabaseSql(file);
       await navigator.clipboard.writeText(sql);
@@ -130,7 +130,9 @@ export function SettingsView({
               ? 'Migration 003 (brands, variantes, Storage & RPC FOR UPDATE) copiée. Exécutez-la après 002.'
               : file === '004'
                 ? 'Migration 004 (SAV, preuves, remboursements & rapprochements) copiée. Exécutez-la après 003.'
-                : 'Migration 005 (Portails Fournisseurs/Livreurs & isolation RLS) copiée. Exécutez-la après 004.'
+                : file === '005'
+                  ? 'Migration 005 (Portails Fournisseurs/Livreurs & isolation RLS) copiée. Exécutez-la après 004.'
+                  : 'Migration 006 (durcissement RLS, bucket privé & tables manquantes) copiée. Exécutez-la après 005.'
       );
       setTimeout(() => setCopiedSql(null), 2200);
     } catch (err) {
@@ -305,7 +307,7 @@ export function SettingsView({
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Règles du moteur dropshipping */}
-            <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+            <div className="bg-white border border-slate-300/80 rounded-xl p-5 shadow-[0_12px_34px_-12px_rgba(15,23,42,0.18),0_3px_10px_-3px_rgba(15,23,42,0.08)] hover:shadow-[0_22px_50px_-14px_rgba(15,23,42,0.25)] hover:border-teal-400/60 transition-all duration-200 space-y-4">
               <h2 className="text-sm font-semibold text-slate-900">
                 Règles du moteur de dropshipping
               </h2>
@@ -372,7 +374,7 @@ export function SettingsView({
             </div>
 
             {/* Identité plateforme & retours */}
-            <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+            <div className="bg-white border border-slate-300/80 rounded-xl p-5 shadow-[0_12px_34px_-12px_rgba(15,23,42,0.18),0_3px_10px_-3px_rgba(15,23,42,0.08)] hover:shadow-[0_22px_50px_-14px_rgba(15,23,42,0.25)] hover:border-teal-400/60 transition-all duration-200 space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-sm font-semibold text-slate-900">
@@ -427,7 +429,7 @@ export function SettingsView({
           </div>
 
           {/* Moyens de paiement & frais Mobile Money */}
-          <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+          <div className="bg-white border border-slate-300/80 rounded-xl p-5 shadow-[0_12px_34px_-12px_rgba(15,23,42,0.18),0_3px_10px_-3px_rgba(15,23,42,0.08)] hover:shadow-[0_22px_50px_-14px_rgba(15,23,42,0.25)] hover:border-teal-400/60 transition-all duration-200 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">
@@ -495,7 +497,7 @@ export function SettingsView({
           </div>
 
           {/* Note périmètre plateforme */}
-          <div className="bg-white border border-slate-200 rounded-lg p-5">
+          <div className="bg-white border border-slate-300/80 rounded-xl p-5 shadow-[0_12px_34px_-12px_rgba(15,23,42,0.18),0_3px_10px_-3px_rgba(15,23,42,0.08)] hover:shadow-[0_22px_50px_-14px_rgba(15,23,42,0.25)] hover:border-teal-400/60 transition-all duration-200">
             <h2 className="text-sm font-semibold text-slate-900">Périmètre opérationnel actif</h2>
             <p className="text-xs text-slate-600 mt-1 leading-relaxed">
               Le <strong>back-office SuperAdmin</strong>, le <strong>moteur de dropshipping multi-fournisseurs</strong> (CRM sans compte, catalogue multi-offres, attribution atomique, logistique Abidjan, comptabilité FCFA), la <strong>boutique publique client (avec commande invité)</strong> et les <strong>portails partenaires isolés</strong> (<span className="font-mono">/fournisseur</span> et <span className="font-mono">/livreur</span>) sont actifs et interconnectés.
@@ -507,7 +509,7 @@ export function SettingsView({
       {/* Onglet Configurateur de règles d'attribution */}
       {activeTab === 'RULES' && (
         <div className="space-y-6">
-          <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-5">
+          <div className="bg-white border border-slate-300/80 rounded-xl p-5 shadow-[0_12px_34px_-12px_rgba(15,23,42,0.18),0_3px_10px_-3px_rgba(15,23,42,0.08)] hover:shadow-[0_22px_50px_-14px_rgba(15,23,42,0.25)] hover:border-teal-400/60 transition-all duration-200 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">
@@ -588,7 +590,7 @@ export function SettingsView({
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Automatisations & garde-fous */}
-            <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+            <div className="bg-white border border-slate-300/80 rounded-xl p-5 shadow-[0_12px_34px_-12px_rgba(15,23,42,0.18),0_3px_10px_-3px_rgba(15,23,42,0.08)] hover:shadow-[0_22px_50px_-14px_rgba(15,23,42,0.25)] hover:border-teal-400/60 transition-all duration-200 space-y-4">
               <h2 className="text-sm font-semibold text-slate-900">Automatisations & garde-fous</h2>
 
               <label className="block space-y-1.5">
@@ -654,7 +656,7 @@ export function SettingsView({
             </div>
 
             {/* Liste d'exclusion temporaire */}
-            <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
+            <div className="bg-white border border-slate-300/80 rounded-xl p-5 shadow-[0_12px_34px_-12px_rgba(15,23,42,0.18),0_3px_10px_-3px_rgba(15,23,42,0.08)] hover:shadow-[0_22px_50px_-14px_rgba(15,23,42,0.25)] hover:border-teal-400/60 transition-all duration-200 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-semibold text-slate-900">
@@ -723,7 +725,7 @@ export function SettingsView({
 
       {/* Onglet connexion */}
       {activeTab === 'SUPABASE' && (
-        <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+        <div className="bg-white border border-slate-300/80 rounded-xl p-5 shadow-[0_12px_34px_-12px_rgba(15,23,42,0.18),0_3px_10px_-3px_rgba(15,23,42,0.08)] hover:shadow-[0_22px_50px_-14px_rgba(15,23,42,0.25)] hover:border-teal-400/60 transition-all duration-200 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-2.5">
               <Database className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
@@ -755,7 +757,8 @@ export function SettingsView({
             <span className="font-mono text-slate-700">002</span>,{' '}
             <span className="font-mono text-slate-700">003</span>,{' '}
             <span className="font-mono text-slate-700">004</span>, puis{' '}
-            <span className="font-mono text-slate-700">005_portals_rls_isolation.sql</span>{' '}
+            <span className="font-mono text-slate-700">005</span>, puis{' '}
+            <span className="font-mono text-slate-700">006_security_rls_hardening_and_missing_tables.sql</span>{' '}
             dans votre éditeur SQL, puis cliquez sur « Vérifier la connexion ».
           </p>
 
@@ -819,6 +822,18 @@ export function SettingsView({
                 <Copy className="w-3.5 h-3.5" />
               )}
               {copiedSql === '005' ? '005 copiée' : 'Copier 005 (Portails & RLS)'}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleCopySql('006')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-emerald-700 bg-emerald-50/50 text-xs font-medium text-emerald-900 hover:bg-emerald-50"
+            >
+              {copiedSql === '006' ? (
+                <Check className="w-3.5 h-3.5 text-emerald-700" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
+              {copiedSql === '006' ? '006 copiée' : 'Copier 006 (Durcissement RLS & tables)'}
             </button>
             <button
               type="button"

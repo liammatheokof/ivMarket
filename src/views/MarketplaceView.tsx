@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { mergeMarketplaceCms, type CmsRouteTarget, type CmsSectionKey } from '../../shared/types.ts';
 import {
   setCustomerToken,
   setCustomerUnauthorizedHandler,
@@ -17,8 +18,10 @@ import { ProductCard } from '../components/marketplace/ProductCard.tsx';
 import { StorefrontFooter } from '../components/marketplace/StorefrontFooter.tsx';
 import type { CatalogSort } from '../components/marketplace/StorefrontCatalogView.tsx';
 import { HomeCategoriesSection } from '../components/marketplace/HomeCategoriesSection.tsx';
+import { HomeCollectionsSection } from '../components/marketplace/HomeCollectionsSection.tsx';
 import { HomeFeaturesSection } from '../components/marketplace/HomeFeaturesSection.tsx';
 import { HomeArrivalsSection } from '../components/marketplace/HomeArrivalsSection.tsx';
+import { MarketplaceHero } from '../components/marketplace/MarketplaceHero.tsx';
 import { NewsletterSection } from '../components/marketplace/NewsletterSection.tsx';
 import type { AccountTab } from '../components/marketplace/CustomerAccountView.tsx';
 import { ToastStack, type ToastMessage } from '../components/Toast.tsx';
@@ -407,11 +410,24 @@ export function MarketplaceView() {
 
   const cartCount = useMemo(() => cart.reduce((sum, i) => sum + i.quantity, 0), [cart]);
 
+  const cms = useMemo(() => mergeMarketplaceCms(catalog?.cms), [catalog?.cms]);
+
+  const handleCmsRoute = (target: CmsRouteTarget, categoryId?: string) => {
+    if (target === 'catalog') {
+      handleOpenCategory(categoryId && categoryId.trim() ? categoryId : 'ALL');
+    } else if (target === 'account') {
+      navigate(customer ? 'account' : 'login');
+    } else {
+      navigate(target);
+    }
+  };
+
   const featuredProducts = useMemo(() => {
     if (!catalog) return [];
     const list = catalog.products.filter((p) => p.featured);
-    return (list.length > 0 ? list : catalog.products).slice(0, 6);
-  }, [catalog]);
+    const maxItems = Math.max(1, Math.min(18, cms.featuredSection.maxItems || 6));
+    return (list.length > 0 ? list : catalog.products).slice(0, maxItems);
+  }, [catalog, cms.featuredSection.maxItems]);
 
   const relatedProducts = useMemo(() => {
     if (!catalog || !selectedProduct) return [];
@@ -437,6 +453,8 @@ export function MarketplaceView() {
           customerAvatarUrl={customer?.avatarDataUrl || null}
           unreadNotifications={unreadNotifications}
           darkMode={darkMode}
+          cmsAnnouncementBar={cms.announcementBar}
+          cmsNavigation={cms.navigation}
           onToggleDarkMode={() => setDarkMode((v) => !v)}
           onNavigate={(next) => {
             if (next === 'login' || next === 'register') {
@@ -496,105 +514,141 @@ export function MarketplaceView() {
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.16 }}
               >
-                {/* ACCUEIL — Hero -> Catégories -> Engagements -> Sélection -> Arrivages -> Newsletter */}
+                {/* ACCUEIL — Sections pilotées dynamiquement par le CMS Webmaster */}
                 {route === 'home' && (
                   <div className="space-y-16 sm:space-y-24">
-                    {/* Section 1 : Hero éditorial */}
-                    <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-10">
-                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch bg-white dark:bg-neutral-900 border border-slate-200/80 dark:border-neutral-800 rounded-xl overflow-hidden">
-                        <div className="lg:col-span-5 p-8 sm:p-10 lg:p-12 flex flex-col justify-center space-y-6">
-                          <p className="text-xs font-medium text-teal-800 dark:text-teal-400">
-                            Abidjan · Sélection vérifiée · FCFA
-                          </p>
-                          <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-bold text-slate-900 dark:text-neutral-100 tracking-tight leading-[1.1]">
-                            L’essentiel tech, mode et soins livré chez vous
-                          </h1>
-                          <p className="text-sm sm:text-base text-slate-600 dark:text-neutral-400 leading-relaxed max-w-md">
-                            Parcourez librement, réservez votre panier, puis connectez-vous pour valider votre livraison. Chaque article est confirmé auprès de nos commerçants partenaires avant départ.
-                          </p>
-                          <div className="flex flex-wrap items-center gap-4 pt-1">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenCategory('ALL')}
-                              className="inline-flex items-center gap-2 px-5 py-3 rounded-md bg-slate-900 dark:bg-teal-600 text-white text-sm font-medium hover:bg-slate-800 dark:hover:bg-teal-500 transition-colors whitespace-nowrap"
-                            >
-                              Explorer le catalogue
-                              <ArrowRight className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => navigate('track')}
-                              className="text-sm font-medium text-slate-700 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white underline underline-offset-4 whitespace-nowrap"
-                            >
-                              Suivre un colis
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="lg:col-span-7 relative min-h-[260px] lg:min-h-[440px] bg-[#E8E6E1] dark:bg-neutral-800">
-                          <img
-                            src={HERO_IMAGE}
-                            alt="Sélection accessoires téléphones, mode et soins BabiSource à Abidjan"
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover lg:absolute lg:inset-0"
+                    {cms.sectionsOrder.map((sectionKey: CmsSectionKey) => {
+                      if (!cms.sectionsEnabled[sectionKey]) return null;
+                      if (sectionKey === 'hero') {
+                        return (
+                          <MarketplaceHero
+                            key="hero"
+                            hero={{ ...cms.hero, imageUrl: cms.hero.imageUrl || HERO_IMAGE }}
+                            onAction={handleCmsRoute}
                           />
-                        </div>
-                      </div>
-                    </section>
+                        );
+                      }
 
-                    {/* Section 2 : Catégories */}
-                    <HomeCategoriesSection
-                      categories={catalog.categories}
-                      products={catalog.products}
-                      onSelectCategory={handleOpenCategory}
-                    />
-
-                    {/* Section 3 : Engagements / Features */}
-                    <HomeFeaturesSection returnPolicyDays={catalog.platform.returnPolicyDays} />
-
-                    {/* Section 4 : Sélection vedette (grille 3 colonnes) */}
-                    <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-                      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 dark:border-neutral-800 pb-4">
-                        <div>
-                          <h2 className="text-2xl font-semibold text-slate-900 dark:text-neutral-100 tracking-tight">
-                            Collection sélectionnée
-                          </h2>
-                          <p className="text-sm text-slate-500 dark:text-neutral-400 mt-1">
-                            Nos articles mis en avant, disponibles à la commande sur Abidjan.
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenCategory('ALL')}
-                          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-900 dark:text-neutral-100 hover:text-teal-800 dark:hover:text-teal-400 whitespace-nowrap"
-                        >
-                          Voir tout le catalogue
-                          <ArrowRight className="w-4 h-4" />
-                        </button>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
-                        {featuredProducts.map((p) => (
-                          <ProductCard
-                            key={p.id}
-                            product={p}
-                            onSelect={handleSelectProduct}
-                            onQuickAdd={(item) => handleAddToCart(item, item.variants[0]?.label || 'Standard', 1)}
+                      if (sectionKey === 'categories') {
+                        return (
+                          <HomeCategoriesSection
+                            key="categories"
+                            categories={catalog.categories}
+                            products={catalog.products}
+                            title={cms.categoriesSection.title}
+                            subtitle={cms.categoriesSection.subtitle}
+                            ctaLabel={cms.categoriesSection.ctaLabel}
+                            cardCtaLabel={cms.categoriesSection.cardCtaLabel}
+                            overrides={cms.categoriesSection.overrides}
+                            onSelectCategory={handleOpenCategory}
                           />
-                        ))}
-                      </div>
-                    </section>
+                        );
+                      }
 
-                    {/* Section 5 : Nouveaux arrivages */}
-                    <HomeArrivalsSection
-                      products={catalog.products}
-                      onViewAllNewest={handleViewNewest}
-                      onSelectProduct={handleSelectProduct}
-                      onQuickAdd={(item) => handleAddToCart(item, item.variants[0]?.label || 'Standard', 1)}
-                    />
+                      if (sectionKey === 'collections') {
+                        return (
+                          <HomeCollectionsSection
+                            key="collections"
+                            title={cms.collectionsSection.title}
+                            subtitle={cms.collectionsSection.subtitle}
+                            ctaLabel={cms.collectionsSection.ctaLabel}
+                            columns={cms.collectionsSection.columns}
+                            items={cms.collectionsSection.items}
+                            products={catalog.products}
+                            onSelectTargetCategory={(catId) => handleOpenCategory(catId || 'ALL')}
+                            onSelectProduct={handleSelectProduct}
+                            onViewAll={() => handleOpenCategory('ALL')}
+                          />
+                        );
+                      }
 
-                    {/* Section 6 : Newsletter */}
-                    <NewsletterSection categories={catalog.categories} />
+                      if (sectionKey === 'features') {
+                        return (
+                          <HomeFeaturesSection
+                            key="features"
+                            returnPolicyDays={catalog.platform.returnPolicyDays}
+                            title={cms.featuresSection.title}
+                            subtitle={cms.featuresSection.subtitle}
+                            items={cms.featuresSection.items}
+                          />
+                        );
+                      }
+
+                      if (sectionKey === 'featured') {
+                        return (
+                          <section
+                            key="featured"
+                            className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8"
+                          >
+                            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 dark:border-neutral-800 pb-4">
+                              <div>
+                                <h2 className="text-2xl font-semibold text-slate-900 dark:text-neutral-100 tracking-tight">
+                                  {cms.featuredSection.title}
+                                </h2>
+                                {cms.featuredSection.subtitle && (
+                                  <p className="text-sm text-slate-500 dark:text-neutral-400 mt-1">
+                                    {cms.featuredSection.subtitle}
+                                  </p>
+                                )}
+                              </div>
+                              {cms.featuredSection.ctaLabel && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenCategory('ALL')}
+                                  className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-900 dark:text-neutral-100 hover:text-teal-800 dark:hover:text-teal-400 whitespace-nowrap"
+                                >
+                                  {cms.featuredSection.ctaLabel}
+                                  <ArrowRight className="w-4 h-4" />
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
+                              {featuredProducts.map((p) => (
+                                <ProductCard
+                                  key={p.id}
+                                  product={p}
+                                  onSelect={handleSelectProduct}
+                                  onQuickAdd={(item) =>
+                                    handleAddToCart(item, item.variants[0]?.label || 'Standard', 1)
+                                  }
+                                />
+                              ))}
+                            </div>
+                          </section>
+                        );
+                      }
+
+                      if (sectionKey === 'arrivals') {
+                        return (
+                          <HomeArrivalsSection
+                            key="arrivals"
+                            products={catalog.products}
+                            eyebrow={cms.arrivalsSection.eyebrow}
+                            title={cms.arrivalsSection.title}
+                            ctaLabel={cms.arrivalsSection.ctaLabel}
+                            maxItems={cms.arrivalsSection.maxItems}
+                            onViewAllNewest={handleViewNewest}
+                            onSelectProduct={handleSelectProduct}
+                            onQuickAdd={(item) =>
+                              handleAddToCart(item, item.variants[0]?.label || 'Standard', 1)
+                            }
+                          />
+                        );
+                      }
+
+                      if (sectionKey === 'newsletter') {
+                        return (
+                          <NewsletterSection
+                            key="newsletter"
+                            categories={catalog.categories}
+                            cms={cms.newsletterSection}
+                          />
+                        );
+                      }
+
+                      return null;
+                    })}
                   </div>
                 )}
 
@@ -733,6 +787,7 @@ export function MarketplaceView() {
         categories={catalog?.categories || []}
         returnPolicyDays={catalog?.platform.returnPolicyDays || 3}
         customerName={customer?.fullName || null}
+        cmsFooter={cms.footer}
         onSelectCategory={handleOpenCategory}
         onViewNewest={handleViewNewest}
         onNavigate={(next) => {
