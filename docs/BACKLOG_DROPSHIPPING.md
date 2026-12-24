@@ -150,9 +150,24 @@ de reconstruire.
 >   `008_courier_cash_register.sql` ;
 > - **10 tests dédiés** `tests/cash-register.test.ts` + 1 test de migration.
 >
-> **Reste à faire en C1-bis (si besoin produit) :** blocage *automatique* de l'assignation
-> d'une nouvelle course quand le plafond est dépassé (aujourd'hui alerte + badge, la
-> décision reste humaine) ; fonds de caisse initial (`floatXof`) et suspension de compte.
+#### **C1-bis · Garde-fous de caisse (plafond, fonds de caisse, suspension)** — ✅ **FAIT le 24/12/2026**
+
+> **Implémenté** (voir `docs/CAISSE.md` §10) :
+> - **blocage automatique de l'affectation** : une course dont le COD ferait dépasser le
+>   plafond du livreur est refusée (`409`, message avec solde, plafond et capacité restante),
+>   idem pour un livreur inactif (`400`) ;
+> - **`floatXof`** : fonds de caisse (monnaie) par livreur, hors grand livre et hors solde à
+>   remettre ; exposé dans la caisse (`cashInHandsXof`, `capacityXof`) et éditable avec le plafond ;
+> - **suspension de compte** : automatique dès que le solde dépasse le plafond (`AUTO_LIMIT`),
+>   levée automatiquement par une remise qui repasse dessous ; suspension manuelle motivée
+>   (`MANUAL`) via `POST /couriers/:id/suspend`, levée par `POST /couriers/:id/resume`
+>   (refusée tant que le solde reste au-dessus du plafond) ;
+> - UI Logistique › Livreurs : colonne « Caisse détenue » (jauge, fonds, capacité), badge
+>   « Suspendu », boutons Suspendre/Réactiver ; onglet Caisse : badge et actions, modale
+>   plafond + fonds de caisse ; portail livreur : fonds de caisse et bandeau de suspension ;
+> - migration `010_courier_cash_safeguards.sql` (`float_xof`, `suspended_at`,
+>   `suspension_reason`, `suspension_mode`, vue `courier_cash_safeguards`) ;
+> - **11 tests dédiés** `tests/courier-safeguards.test.ts` + 1 test de migration.
 
 ##### Détail initial du chantier
 - **Objectif :** savoir à tout instant combien d'espèces chaque livreur détient et depuis quand.

@@ -90,10 +90,12 @@ export function getSupabaseClient(): SupabaseClient | null {
 }
 
 export function getMigrationSql(
-  file: "001" | "002" | "003" | "004" | "005" | "006" | "007" | "008" | "009" = "001",
+  file: "001" | "002" | "003" | "004" | "005" | "006" | "007" | "008" | "009" | "010" = "001",
 ): string {
   const filename =
-    file === "009"
+    file === "010"
+      ? "010_courier_cash_safeguards.sql"
+      : file === "009"
       ? "009_cash_closings_deposits.sql"
       : file === "008"
       ? "008_courier_cash_register.sql"
@@ -499,6 +501,10 @@ function buildSyncSteps(state: DatabaseState): SyncStep[] {
         is_active: c.isActive,
         notes: c.notes,
         cash_limit_xof: c.cashLimitXof ?? null,
+        float_xof: c.floatXof ?? null,
+        suspended_at: c.suspendedAt ?? null,
+        suspension_reason: c.suspensionReason ?? "",
+        suspension_mode: c.suspensionMode ?? null,
       })),
     },
     {
@@ -1026,6 +1032,10 @@ export async function loadStateFromSupabase(): Promise<DatabaseState | null> {
       notes: c.notes,
       cashLimitXof:
         typeof c.cash_limit_xof === "number" ? c.cash_limit_xof : undefined,
+      floatXof: typeof c.float_xof === "number" ? c.float_xof : undefined,
+      suspendedAt: c.suspended_at ?? null,
+      suspensionReason: c.suspension_reason ?? "",
+      suspensionMode: c.suspension_mode ?? null,
     })),
     orders: (ordRes.data || []).map((o) => ({
       id: o.id,

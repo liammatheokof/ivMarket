@@ -291,6 +291,18 @@ export function CourierPortalView({
                     {' · plafond '}
                     {overview.cash.cashLimitXof > 0 ? formatXOF(overview.cash.cashLimitXof) : 'illimité'}
                   </p>
+                  <p className="text-[11px] text-slate-500">
+                    En poche avec mon fonds de caisse : {formatXOF(overview.cash.cashInHandsXof)}
+                    {overview.cash.cashLimitXof > 0
+                      ? ` · capacité restante ${formatXOF(overview.cash.capacityXof)}`
+                      : ''}
+                  </p>
+                  {overview.cash.isSuspended && (
+                    <p className="mt-1 text-[11px] font-semibold text-red-700">
+                      Compte suspendu : {overview.cash.suspensionReason || 'remise de caisse attendue'} —
+                      aucune nouvelle course cash ne vous sera confiée.
+                    </p>
+                  )}
                 </div>
                 <div className="text-right">
                   {overview.cash.isOverLimit ? (

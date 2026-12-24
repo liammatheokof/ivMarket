@@ -135,6 +135,11 @@ export interface CourierPortalOverview {
   cash: {
     balanceXof: number;
     cashLimitXof: number;
+    floatXof: number;
+    cashInHandsXof: number;
+    capacityXof: number;
+    isSuspended: boolean;
+    suspensionReason: string;
     overLimitXof: number;
     isOverLimit: boolean;
     heldHours: number | null;
@@ -484,10 +489,20 @@ export const api = {
     request('/api/v1/cash/remittances', { method: 'POST', body: JSON.stringify(payload) }),
   createCashAdjustment: (payload: Record<string, unknown>) =>
     request('/api/v1/cash/adjustments', { method: 'POST', body: JSON.stringify(payload) }),
-  updateCourierCashLimit: (id: string, cashLimitXof: number) =>
+  suspendCourier: (id: string, reason: string) =>
+    request<{ id: string; suspendedAt: string; suspensionReason: string }>(
+      `/api/v1/couriers/${id}/suspend`,
+      { method: 'POST', body: JSON.stringify({ reason }) }
+    ),
+  resumeCourier: (id: string, note = '') =>
+    request<{ id: string; suspendedAt: null }>(`/api/v1/couriers/${id}/resume`, {
+      method: 'POST',
+      body: JSON.stringify({ note }),
+    }),
+  updateCourierCashLimit: (id: string, cashLimitXof: number, floatXof?: number) =>
     request(`/api/v1/couriers/${id}/cash-limit`, {
       method: 'PATCH',
-      body: JSON.stringify({ cashLimitXof }),
+      body: JSON.stringify({ cashLimitXof, ...(floatXof !== undefined ? { floatXof } : {}) }),
     }),
   cashClosings: (date?: string, courierId?: string) => {
     const qs = new URLSearchParams();

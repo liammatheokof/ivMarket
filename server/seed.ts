@@ -803,10 +803,10 @@ export function createSeedState(): DatabaseState {
       { id: 'zone-bin', commune: 'Bingerville', zoneLabel: 'Grand Abidjan', customerFeeXof: 2500, courierCostXof: 2000, estimatedDelayHours: 6, isActive: true },
     ],
     couriers: [
-      { id: 'cou-1', name: 'Souleymane Cissé', phone: '+225 07 11 45 92 01', vehicle: 'MOTO', communes: ['Adjamé', 'Plateau', 'Cocody', 'Treichville'], isActive: true, notes: 'Partenaire fiable — ponctuel sur collectes Forum Adjamé.', cashLimitXof: 15000 },
-      { id: 'cou-2', name: 'Kévin Assi', phone: '+225 05 03 88 21 44', vehicle: 'MOTO', communes: ['Marcory', 'Koumassi', 'Treichville', 'Port-Bouët'], isActive: true, notes: 'Couvre zone Sud et Zone 4.', cashLimitXof: 100000 },
-      { id: 'cou-3', name: 'Abdoulaye Sanogo', phone: '+225 07 82 60 17 30', vehicle: 'MOTO', communes: ['Yopougon', 'Abobo', 'Adjamé', 'Plateau'], isActive: true, notes: 'Gère les collectes Siporex et Abobo.', cashLimitXof: 80000 },
-      { id: 'cou-4', name: 'Mireille Kouadio', phone: '+225 01 52 94 00 18', vehicle: 'VOITURE', communes: ['Cocody', 'Plateau', 'Marcory', 'Bingerville'], isActive: true, notes: 'Idéale pour colis fragiles cosmétiques et commandes multi-colis.', cashLimitXof: 120000 },
+      { id: 'cou-1', name: 'Souleymane Cissé', phone: '+225 07 11 45 92 01', vehicle: 'MOTO', communes: ['Adjamé', 'Plateau', 'Cocody', 'Treichville'], isActive: true, notes: 'Partenaire fiable — ponctuel sur collectes Forum Adjamé.', cashLimitXof: 15000, floatXof: 5000 },
+      { id: 'cou-2', name: 'Kévin Assi', phone: '+225 05 03 88 21 44', vehicle: 'MOTO', communes: ['Marcory', 'Koumassi', 'Treichville', 'Port-Bouët'], isActive: true, notes: 'Couvre zone Sud et Zone 4.', cashLimitXof: 100000, floatXof: 10000 },
+      { id: 'cou-3', name: 'Abdoulaye Sanogo', phone: '+225 07 82 60 17 30', vehicle: 'MOTO', communes: ['Yopougon', 'Abobo', 'Adjamé', 'Plateau'], isActive: true, notes: 'Gère les collectes Siporex et Abobo.', cashLimitXof: 80000, floatXof: 10000 },
+      { id: 'cou-4', name: 'Mireille Kouadio', phone: '+225 01 52 94 00 18', vehicle: 'VOITURE', communes: ['Cocody', 'Plateau', 'Marcory', 'Bingerville'], isActive: true, notes: 'Idéale pour colis fragiles cosmétiques et commandes multi-colis.', cashLimitXof: 120000, floatXof: 15000 },
     ],
     orders: [
       {

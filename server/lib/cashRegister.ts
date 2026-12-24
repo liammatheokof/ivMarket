@@ -2,6 +2,7 @@ import type {
   CashMovement,
   CashRegisterOverview,
   CashCollection,
+  Courier,
   CourierCashPosition,
   DatabaseState,
 } from '../../shared/types.ts';
@@ -11,6 +12,145 @@ export const DEFAULT_CASH_LIMIT_XOF = 100_000;
 
 /** Seuil par défaut d'alerte « espèces détenues » (heures). */
 export const DEFAULT_CASH_ALERT_HOURS = 24;
+
+/** Fonds de caisse (monnaie) confié par défaut à un livreur (FCFA). */
+export const DEFAULT_COURIER_FLOAT_XOF = 5_000;
+
+/** Fonds de caisse effectif d'un livreur. */
+export function courierFloatXof(courier: Courier | undefined): number {
+  if (!courier) return 0;
+  if (typeof courier.floatXof === 'number') return Math.max(0, courier.floatXof);
+  return DEFAULT_COURIER_FLOAT_XOF;
+}
+
+/** Plafond effectif d'un livreur (`0` = pas de plafond). */
+export function courierCashLimitXof(courier: Courier | undefined): number {
+  if (!courier) return DEFAULT_CASH_LIMIT_XOF;
+  return typeof courier.cashLimitXof === 'number' ? courier.cashLimitXof : DEFAULT_CASH_LIMIT_XOF;
+}
+
+/**
+ * Capacité d'un livreur à encaisser une nouvelle course en espèces.
+ *
+ * La recette qu'il détient déjà plus le montant à encaisser ne doit pas
+ * dépasser son plafond : sinon il se promènerait avec plus de cash que son
+ * contrat ne l'autorise, sans possibilité de remise avant la fin de la course.
+ */
+export function courierCashCapacity(
+  state: DatabaseState,
+  courierId: string
+): {
+  courierId: string;
+  balanceXof: number;
+  floatXof: number;
+  cashInHandsXof: number;
+  cashLimitXof: number;
+  capacityXof: number;
+  isSuspended: boolean;
+  suspensionReason: string;
+} {
+  const courier = (state.couriers || []).find((c) => c.id === courierId);
+  const balanceXof = courierBalanceXof(state, courierId);
+  const floatXof = courierFloatXof(courier);
+  const cashLimitXof = courierCashLimitXof(courier);
+  return {
+    courierId,
+    balanceXof,
+    floatXof,
+    cashInHandsXof: balanceXof + floatXof,
+    cashLimitXof,
+    capacityXof: cashLimitXof > 0 ? Math.max(0, cashLimitXof - balanceXof) : Number.POSITIVE_INFINITY,
+    isSuspended: courier?.suspendedAt != null,
+    suspensionReason: courier?.suspensionReason || '',
+  };
+}
+
+/**
+ * Refuse l'affectation d'une course encaissable à un livreur incapable de
+ * l'assumer : inactif, suspendu (plafond dépassé ou sanction manuelle) ou sans
+ * capacité restante suffisante pour le montant à encaisser.
+ */
+export function assertCourierCanTakeCash(
+  state: DatabaseState,
+  courierId: string,
+  codXof: number
+): void {
+  const courier = (state.couriers || []).find((c) => c.id === courierId);
+  if (!courier) throw Object.assign(new Error('Livreur introuvable.'), { status: 404 });
+  if (courier.isActive === false) {
+    throw Object.assign(
+      new Error(`${courier.name} est inactif : aucune course ne peut lui être affectée.`),
+      { status: 400 }
+    );
+  }
+  // La suspension est une mesure de caisse : elle bloque les courses à
+  // encaisser, pas les livraisons déjà payées.
+  if (courier.suspendedAt != null && codXof > 0) {
+    throw Object.assign(
+      new Error(
+        `Livreur suspendu${courier.suspensionReason ? ` (${courier.suspensionReason})` : ''} : remise de caisse ou réactivation requise avant toute nouvelle course cash.`
+      ),
+      { status: 409 }
+    );
+  }
+
+  const capacity = courierCashCapacity(state, courierId);
+  if (capacity.cashLimitXof > 0 && codXof > 0 && capacity.balanceXof + codXof > capacity.cashLimitXof) {
+    throw Object.assign(
+      new Error(
+        `${courier.name} ne peut pas encaisser ${codXof} FCFA : il détient déjà ${capacity.balanceXof} FCFA pour un plafond de ${capacity.cashLimitXof} FCFA (capacité restante ${capacity.capacityXof} FCFA). Remise ou ajustement de caisse requis.`
+      ),
+      { status: 409 }
+    );
+  }
+}
+
+/**
+ * Aligne l'état de suspension d'un livreur sur son solde réel.
+ *
+ * - au-delà du plafond → suspension automatique (nouvelle course interdite) ;
+ * - retour sous le plafond d'une suspension automatique → réactivation ;
+ * - une suspension manuelle n'est jamais levée automatiquement.
+ */
+export function syncCourierSuspension(
+  state: DatabaseState,
+  courierId: string,
+  options: { actor: string; now: string; reasonHint?: string }
+): { courierId: string; suspended: boolean; lifted: boolean; mode: 'AUTO_LIMIT' | 'MANUAL' | null } {
+  const courier = (state.couriers || []).find((c) => c.id === courierId);
+  if (!courier) return { courierId, suspended: false, lifted: false, mode: null };
+
+  const balanceXof = courierBalanceXof(state, courierId);
+  const cashLimitXof = courierCashLimitXof(courier);
+  const overLimit = cashLimitXof > 0 && balanceXof > cashLimitXof;
+
+  if (overLimit) {
+    if (courier.suspensionMode === 'MANUAL') {
+      return { courierId, suspended: true, lifted: false, mode: 'MANUAL' };
+    }
+    courier.suspendedAt = courier.suspendedAt || options.now;
+    courier.suspensionMode = 'AUTO_LIMIT';
+    courier.suspensionReason =
+      options.reasonHint ||
+      `Plafond de caisse dépassé : ${balanceXof} FCFA détenus pour un plafond de ${cashLimitXof} FCFA.`;
+    return { courierId, suspended: true, lifted: false, mode: 'AUTO_LIMIT' };
+  }
+
+  // Sous le plafond : seule une suspension automatique est levée d'elle-même.
+  if (courier.suspendedAt != null && courier.suspensionMode === 'AUTO_LIMIT') {
+    courier.suspendedAt = null;
+    courier.suspensionMode = null;
+    courier.suspensionReason = '';
+    return { courierId, suspended: false, lifted: true, mode: null };
+  }
+
+  return {
+    courierId,
+    suspended: courier.suspendedAt != null,
+    lifted: false,
+    mode: courier.suspensionMode ?? null,
+  };
+}
 
 /** Un encaissement est « détenu » tant qu'il n'a pas été remis au bureau. */
 export function isCashHeld(payment: CashCollection): boolean {
@@ -72,8 +212,8 @@ export function computeCashRegister(
       .filter((m) => m.type === 'ADJUST')
       .reduce((sum, m) => sum + m.amountXof, 0);
 
-    const cashLimitXof =
-      typeof courier.cashLimitXof === 'number' ? courier.cashLimitXof : DEFAULT_CASH_LIMIT_XOF;
+    const cashLimitXof = courierCashLimitXof(courier);
+    const floatXof = courierFloatXof(courier);
     const overLimitXof =
       cashLimitXof > 0 && balanceXof > cashLimitXof ? balanceXof - cashLimitXof : 0;
 
@@ -99,8 +239,15 @@ export function computeCashRegister(
       remittedXof,
       adjustmentsXof,
       cashLimitXof,
+      floatXof,
+      cashInHandsXof: balanceXof + floatXof,
+      capacityXof: cashLimitXof > 0 ? Math.max(0, cashLimitXof - balanceXof) : 0,
       overLimitXof,
       isOverLimit: overLimitXof > 0,
+      isSuspended: courier.suspendedAt != null,
+      suspensionReason: courier.suspensionReason || '',
+      suspensionMode: courier.suspensionMode ?? null,
+      suspendedAt: courier.suspendedAt ?? null,
       oldestHeldAt,
       heldHours,
       isStale: balanceXof > 0 && heldHours !== null && heldHours >= staleAfterHours,
@@ -121,6 +268,7 @@ export function computeCashRegister(
       remittedXof: acc.remittedXof + c.remittedXof,
       adjustmentsXof: acc.adjustmentsXof + c.adjustmentsXof,
       overLimitCount: acc.overLimitCount + (c.isOverLimit ? 1 : 0),
+      suspendedCount: acc.suspendedCount + (c.isSuspended ? 1 : 0),
       staleCount: acc.staleCount + (c.isStale ? 1 : 0),
       couriersWithCash: acc.couriersWithCash + (c.balanceXof > 0 ? 1 : 0),
     }),
@@ -130,6 +278,7 @@ export function computeCashRegister(
       remittedXof: 0,
       adjustmentsXof: 0,
       overLimitCount: 0,
+      suspendedCount: 0,
       staleCount: 0,
       couriersWithCash: 0,
     }
@@ -223,14 +372,32 @@ export interface RemittanceAllocation {
   unallocatedXof: number;
   balanceBeforeXof: number;
   balanceAfterXof: number;
+  /** Vrai si la remise a ramené le livreur sous son plafond et levé la suspension auto. */
+  suspensionLifted: boolean;
 }
 
 /**
- * Applique une remise d'espèces : répartit le montant sur les encaissements
- * détenus (du plus ancien au plus récent) et crée les mouvements `REMIT`
- * correspondants. Fonction unique utilisée par la remise manuelle (C1) et par la
- * validation d'une clôture de caisse (C3).
+ * Remet l'état de suspension de tous les livreurs en phase avec leur solde réel
+ * (appelé au chargement de l'état) : un livreur dont la caisse dépasse le
+ * plafond ne peut pas rester « disponible » pour de nouvelles courses.
+ *
+ * Idempotent : renvoie le nombre de suspensions nouvellement posées.
  */
+export function migrateCourierSafeguards(
+  state: DatabaseState,
+  now = new Date().toISOString()
+): { suspended: number; lifted: number } {
+  let suspended = 0;
+  let lifted = 0;
+  for (const courier of state.couriers || []) {
+    const wasSuspended = courier.suspendedAt != null;
+    const result = syncCourierSuspension(state, courier.id, { actor: 'Système', now });
+    if (result.suspended && !wasSuspended) suspended += 1;
+    if (result.lifted) lifted += 1;
+  }
+  return { suspended, lifted };
+}
+
 /**
  * Une journée clôturée (clôture approuvée) ne se réécrit pas : toute remise ou
  * ajustement postérieur est refusé, sinon le Z publié mentirait.
@@ -257,6 +424,12 @@ export function assertDayNotLocked(
   }
 }
 
+/**
+ * Applique une remise d'espèces : répartit le montant sur les encaissements
+ * détenus (du plus ancien au plus récent) et crée les mouvements `REMIT`
+ * correspondants. Fonction unique utilisée par la remise manuelle (C1) et par la
+ * validation d'une clôture de caisse (C3).
+ */
 export function applyRemittance(
   state: DatabaseState,
   input: {
@@ -327,11 +500,18 @@ export function applyRemittance(
     movements.push(unallocated);
   }
 
+  // Une remise qui ramène le solde sous le plafond lève la suspension auto.
+  const suspension = syncCourierSuspension(state, input.courierId, {
+    actor: input.actor,
+    now: input.now,
+  });
+
   return {
     movements,
     markedPayments,
     unallocatedXof: Math.max(0, remaining),
     balanceBeforeXof,
     balanceAfterXof: courierBalanceXof(state, input.courierId),
+    suspensionLifted: suspension.lifted,
   };
 }

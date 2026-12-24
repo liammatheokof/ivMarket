@@ -1,7 +1,7 @@
 # Tests
 
 ```bash
-npm test   # 89 tests, ~26 s (serveurs réels sur ports 3996-3998)
+npm test   # 101 tests, ~26 s (serveurs réels sur ports 3996-3998)
 ```
 
 ## Suite actuelle
@@ -12,6 +12,7 @@ npm test   # 89 tests, ~26 s (serveurs réels sur ports 3996-3998)
 | `tests/spreadsheet.test.ts` (8) | Parseur/sérialiseur CSV maison + roundtrip XLSX (`read-excel-file`/`write-excel-file`) |
 | `tests/openapi.test.ts` (3) | Anti-dérive : la spec OpenAPI couvre les routes réelles |
 | `tests/delivery-collection.test.ts` (11) | Encaissement à la livraison : montant dû sur une commande multi-colis, encaissement complet (caisse + journal + reçu), refus pour montant insuffisant, refus de paiement motivé, monnaie rendue plafonnée, route portail livreur |
+| `tests/courier-safeguards.test.ts` (11) | **Garde-fous caisse (C1-bis)** : fonds de caisse hors solde, capacité = plafond − recette, affectation refusée (plafond, inactif, suspendu), suspension automatique au dépassement, levée par remise, suspension manuelle tenace, réactivation conditionnée au solde, routes HTTP et transitions de sous-commande |
 | `tests/cash-closing.test.ts` (14) | Clôture de caisse (Z) : préparation, unicité par livreur/journée, écart sans motif refusé, validation qui solde la caisse, `ADJUST` + accord superviseur, attendu recalculé, double validation refusée, dépôt bancaire au montant exact, rapport Z + CSV, parcours HTTP complet |
 | `tests/cash-register.test.ts` (10) | Caisse livreur : reprise historique idempotente, solde = Σ mouvements, plafond, ancienneté > 24 h, remise FIFO, ajustement motivé, caisse jamais négative |
 | `tests/cash-only.test.ts` (10) | **Décision espèces uniquement** : modèle (`ACTIVE_PAYMENT_METHODS`), seed sans Mobile Money, normalisation au chargement, catalogue à un seul moyen, commande Mobile Money refusée (400), routes de paiement archivées (404), passerelles indisponibles sans `PAYMENTS_LEGACY`, migration `CashCollection` (`collectorName` → `receivedBy` + `courierId`, idempotence) |
@@ -20,7 +21,7 @@ npm test   # 89 tests, ~26 s (serveurs réels sur ports 3996-3998)
 | `tests/e2e-storefront.test.ts` (3) | E2E boutique : commande invité COD, reçu, suivi, absence de fuite de prix d'achat |
 | `tests/auth.test.ts` (3) | Auth staff, OTP, révocation de session |
 | `tests/proofs.test.ts` (4) | Justificatifs privés : validation, stockage hors public, isolation par rôle, route HTTP |
-| `tests/migrations.test.ts` (4) | Migrations 006 (RLS durcie), 007 (domaine caisse), 008 (caisse livreur) et 009 (clôtures de caisse + dépôts bancaires) : chargeables, non destructives, rejouables |
+| `tests/migrations.test.ts` (5) | Migrations 006 (RLS durcie), 007 (domaine caisse), 008 (caisse livreur), 009 (clôtures + dépôts) et 010 (garde-fous : fonds de caisse, suspension, vue de contrôle) : chargeables, non destructives, rejouables |
 
 ## Couverture par exigence de la spec (§23)
 

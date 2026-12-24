@@ -83,7 +83,7 @@ export function LogisticsView({
   const [remitForm, setRemitForm] = useState({ courierId: '', amountXof: '', reference: '', note: '' });
   const [remitSaving, setRemitSaving] = useState(false);
   const [limitOpen, setLimitOpen] = useState(false);
-  const [limitForm, setLimitForm] = useState({ courierId: '', cashLimitXof: '' });
+  const [limitForm, setLimitForm] = useState({ courierId: '', cashLimitXof: '', floatXof: '' });
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [adjustForm, setAdjustForm] = useState({ courierId: '', amountXof: '', reason: '' });
   // C3 — clôtures de caisse (Z)
@@ -102,6 +102,8 @@ export function LogisticsView({
       openCount: number;
     };
   } | null>(null);
+  const [suspendTarget, setSuspendTarget] = useState<{ id: string; name: string } | null>(null);
+  const [suspendReason, setSuspendReason] = useState('');
   const [closeOpen, setCloseOpen] = useState(false);
   const [closeForm, setCloseForm] = useState({ courierId: '', countedXof: '', varianceReason: '', note: '' });
   const [validateTarget, setValidateTarget] = useState<CashClosing | null>(null);
@@ -127,7 +129,11 @@ export function LogisticsView({
   };
 
   const openLimit = (position: CourierCashPosition) => {
-    setLimitForm({ courierId: position.courierId, cashLimitXof: String(position.cashLimitXof) });
+    setLimitForm({
+      courierId: position.courierId,
+      cashLimitXof: String(position.cashLimitXof),
+      floatXof: String(position.floatXof),
+    });
     setLimitOpen(true);
   };
 
@@ -161,8 +167,12 @@ export function LogisticsView({
   const handleLimit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await api.updateCourierCashLimit(limitForm.courierId, Number(limitForm.cashLimitXof) || 0);
-      notify('success', 'Plafond de caisse mis à jour.');
+      await api.updateCourierCashLimit(
+        limitForm.courierId,
+        Number(limitForm.cashLimitXof) || 0,
+        Number(limitForm.floatXof) || 0
+      );
+      notify('success', 'Plafond et fonds de caisse mis à jour.');
       setLimitOpen(false);
       onRefresh();
     } catch (err) {
@@ -233,6 +243,36 @@ export function LogisticsView({
       note: '',
     });
     setDepositOpen(true);
+  };
+
+  const openSuspend = (courierId: string) => {
+    const courier = data.couriers.find((c) => c.id === courierId);
+    setSuspendTarget({ id: courierId, name: courier?.name ?? courierId });
+    setSuspendReason('');
+  };
+
+  const handleSuspendCourier = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!suspendTarget) return;
+    try {
+      await api.suspendCourier(suspendTarget.id, suspendReason);
+      notify('success', `${suspendTarget.name} suspendu : aucune nouvelle course cash.`);
+      setSuspendTarget(null);
+      setSuspendReason('');
+      onRefresh();
+    } catch (err) {
+      notify('error', (err as Error).message);
+    }
+  };
+
+  const handleResumeCourier = async (courierId: string) => {
+    try {
+      await api.resumeCourier(courierId);
+      notify('success', 'Livreur réactivé.');
+      onRefresh();
+    } catch (err) {
+      notify('error', (err as Error).message);
+    }
   };
 
   const handlePrepareClosing = async (e: React.FormEvent) => {
@@ -792,8 +832,10 @@ export function LogisticsView({
                   <th className="text-left px-4 py-3">Téléphone</th>
                   <th className="text-left px-4 py-3">Véhicule</th>
                   <th className="text-left px-4 py-3">Communes couvertes</th>
+                  <th className="text-left px-4 py-3">Caisse détenue</th>
                   <th className="text-right px-4 py-3">Livrées</th>
-                  <th className="text-right px-5 py-3">Charge active</th>
+                  <th className="text-right px-4 py-3">Charge active</th>
+                  <th className="text-right px-5 py-3">Suspension</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -809,6 +851,8 @@ export function LogisticsView({
                   const statusInfo =
                     c.isActive === false
                       ? { label: 'Inactif', cls: 'bg-slate-100 text-slate-600' }
+                      : c.suspendedAt
+                        ? { label: 'Suspendu', cls: 'bg-red-50 text-red-700' }
                       : activeCount === 0
                         ? { label: 'Disponible', cls: 'bg-emerald-50 text-emerald-700' }
                         : activeCount >= 3
@@ -836,6 +880,38 @@ export function LogisticsView({
                       </td>
                       <td className="px-4 py-3.5 text-xs text-slate-700">{c.vehicle}</td>
                       <td className="px-4 py-3.5 text-xs text-slate-600">{c.communes.join(', ')}</td>
+                      <td className="px-4 py-3.5">
+                        {(() => {
+                          const position = cashPositions.find((p) => p.courierId === c.id);
+                          if (!position) return <span className="text-xs text-slate-400">—</span>;
+                          const ratio =
+                            position.cashLimitXof > 0
+                              ? Math.min(100, Math.round((position.balanceXof / position.cashLimitXof) * 100))
+                              : 0;
+                          return (
+                            <div className="space-y-1">
+                              <p className="font-mono text-xs font-semibold text-slate-900">
+                                {formatXOF(position.balanceXof)}
+                                <span className="text-slate-400 font-normal">
+                                  {' '}/ {position.cashLimitXof > 0 ? formatXOF(position.cashLimitXof) : 'illimité'}
+                                </span>
+                              </p>
+                              <div className="w-24 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full ${
+                                    position.isOverLimit ? 'bg-red-500' : ratio > 70 ? 'bg-amber-500' : 'bg-teal-600'
+                                  }`}
+                                  style={{ width: `${ratio}%` }}
+                                />
+                              </div>
+                              <p className="text-[10px] text-slate-500">
+                                dont fonds {formatXOF(position.floatXof)} · capacité{' '}
+                                {position.cashLimitXof > 0 ? formatXOF(position.capacityXof) : '∞'}
+                              </p>
+                            </div>
+                          );
+                        })()}
+                      </td>
                       <td className="px-4 py-3.5 text-right font-mono font-tabular text-slate-700">{deliveredCount}</td>
                       <td className="px-5 py-3.5 text-right">
                         <div className="inline-flex items-center gap-2">
@@ -849,6 +925,31 @@ export function LogisticsView({
                           </div>
                           <span className="font-mono font-tabular font-semibold text-xs">{activeCount}</span>
                         </div>
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        {c.suspendedAt ? (
+                          <div className="flex flex-col items-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => void handleResumeCourier(c.id)}
+                              className="px-2.5 py-1 rounded-md bg-teal-700 text-white text-[11px] font-medium hover:bg-teal-800"
+                            >
+                              Réactiver
+                            </button>
+                            <span className="text-[10px] text-slate-500 max-w-[12rem] truncate" title={c.suspensionReason}>
+                              {c.suspensionMode === 'AUTO_LIMIT' ? 'Auto · ' : ''}
+                              {c.suspensionReason || 'Suspendu'}
+                            </span>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openSuspend(c.id)}
+                            className="px-2.5 py-1 rounded-md border border-slate-300 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                          >
+                            Suspendre
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );
@@ -1087,6 +1188,10 @@ export function LogisticsView({
                                 +{formatXOF(position.overLimitXof)} au-delà
                               </p>
                             )}
+                            <p className="text-[10px] text-slate-500 font-normal">
+                              {formatXOF(position.cashInHandsXof)} en poche (dont fonds{' '}
+                              {formatXOF(position.floatXof)})
+                            </p>
                           </td>
                           <td className="px-4 py-3.5">
                             {position.cashLimitXof > 0 ? (
@@ -1097,6 +1202,9 @@ export function LogisticsView({
                                 <span className="text-[11px] text-slate-500 font-mono">
                                   {formatXOF(position.cashLimitXof)}
                                 </span>
+                                <p className="text-[10px] text-slate-500">
+                                  capacité {formatXOF(position.capacityXof)}
+                                </p>
                               </>
                             ) : (
                               <span className="text-[11px] text-slate-500">Illimité</span>
@@ -1119,6 +1227,14 @@ export function LogisticsView({
                               {position.isOverLimit && (
                                 <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-50 text-red-700">
                                   Plafond dépassé
+                                </span>
+                              )}
+                              {position.isSuspended && (
+                                <span
+                                  className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-100 text-red-800"
+                                  title={position.suspensionReason}
+                                >
+                                  Suspendu{position.suspensionMode === 'AUTO_LIMIT' ? ' (auto)' : ''}
                                 </span>
                               )}
                               {position.isStale && (
@@ -1148,6 +1264,23 @@ export function LogisticsView({
                               >
                                 Remise
                               </button>
+                              {position.isSuspended ? (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleResumeCourier(position.courierId)}
+                                  className="px-2.5 py-1 rounded-md bg-emerald-600 text-white text-[11px] font-medium hover:bg-emerald-700"
+                                >
+                                  Réactiver
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => openSuspend(position.courierId)}
+                                  className="px-2.5 py-1 rounded-md border border-red-300 text-[11px] font-medium text-red-700 hover:bg-red-50"
+                                >
+                                  Suspendre
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => openAdjust(position)}
@@ -1595,11 +1728,11 @@ export function LogisticsView({
         </form>
       </Modal>
 
-      <Modal open={limitOpen} onClose={() => setLimitOpen(false)} title="Plafond de caisse du livreur">
+      <Modal open={limitOpen} onClose={() => setLimitOpen(false)} title="Plafond et fonds de caisse du livreur">
         <form onSubmit={handleLimit} className="space-y-4">
           <p className="text-xs text-slate-600">
-            Au-delà de ce plafond, le livreur doit remettre ses espèces. Une alerte apparaît dans la
-            cloche de notifications et dans l’onglet Caisse.
+            Au-delà du plafond, la remise devient obligatoire, les nouvelles courses cash sont
+            refusées et le livreur est suspendu automatiquement jusqu’à la remise.
           </p>
           <label className="block text-xs font-medium text-slate-700">
             Plafond (FCFA) — 0 = illimité
@@ -1610,6 +1743,18 @@ export function LogisticsView({
               step={1000}
               value={limitForm.cashLimitXof}
               onChange={(e) => setLimitForm({ ...limitForm, cashLimitXof: e.target.value })}
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+            />
+          </label>
+          <label className="block text-xs font-medium text-slate-700">
+            Fonds de caisse (monnaie confiée, hors recette)
+            <input
+              required
+              type="number"
+              min={0}
+              step={500}
+              value={limitForm.floatXof}
+              onChange={(e) => setLimitForm({ ...limitForm, floatXof: e.target.value })}
               className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
             />
           </label>
@@ -1724,6 +1869,43 @@ export function LogisticsView({
             </button>
             <button type="submit" className="px-4 py-2 rounded-md bg-teal-700 text-white text-xs font-medium hover:bg-teal-800">
               Enregistrer
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={suspendTarget !== null}
+        onClose={() => setSuspendTarget(null)}
+        title={`Suspendre ${suspendTarget?.name ?? ''}`}
+      >
+        <form onSubmit={handleSuspendCourier} className="space-y-4">
+          <p className="text-xs text-slate-600">
+            La suspension bloque toute nouvelle course à encaisser. Les livraisons déjà en cours
+            restent possibles ; la réactivation est manuelle (elle exige une remise si le plafond
+            est encore dépassé).
+          </p>
+          <label className="block text-xs font-medium text-slate-700">
+            Motif de la suspension *
+            <textarea
+              required
+              rows={2}
+              value={suspendReason}
+              onChange={(e) => setSuspendReason(e.target.value)}
+              placeholder="Ex. deux écarts de caisse en une semaine, espèces non remises depuis 48 h…"
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+            />
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setSuspendTarget(null)}
+              className="px-4 py-2 rounded-md border border-slate-300 text-xs font-medium"
+            >
+              Annuler
+            </button>
+            <button type="submit" className="px-4 py-2 rounded-md bg-red-600 text-white text-xs font-medium hover:bg-red-700">
+              Suspendre
             </button>
           </div>
         </form>

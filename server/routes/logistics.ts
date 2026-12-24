@@ -13,6 +13,8 @@ logisticsRouter.post('/couriers', requirePermission('logistics'), async (req, re
     vehicle: z.enum(['MOTO', 'VOITURE', 'TRICYCLE']),
     communes: z.array(z.string()).default(['Plateau', 'Cocody']),
     notes: z.string().max(240).optional().default(''),
+    cashLimitXof: z.coerce.number().int().min(0).max(10_000_000).optional(),
+    floatXof: z.coerce.number().int().min(0).max(1_000_000).optional(),
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
@@ -20,7 +22,13 @@ logisticsRouter.post('/couriers', requirePermission('logistics'), async (req, re
     return;
   }
   const courier = await withTransaction((state) => {
-    const c = { id: generateId('cou'), ...parsed.data, isActive: true };
+    const c = {
+      id: generateId('cou'),
+      ...parsed.data,
+      isActive: true,
+      cashLimitXof: parsed.data.cashLimitXof ?? 100_000,
+      floatXof: parsed.data.floatXof ?? 5_000,
+    };
     state.couriers.push(c);
     pushAudit(state, 'COURIER_CREATED', 'SETTINGS', c.id, `Ajout livreur ${c.name} (${c.vehicle}).`, null, null, {
       name: req.auth!.displayName,

@@ -6,6 +6,7 @@ import { generateId, isSupabaseActive, loadState, refreshSupabaseBridge, withTra
 import { callAtomicSuborderRpc } from '../supabase.ts';
 import { buildWhatsAppTemplate, rankSupplierCandidates, recomputeOrderOverallStatus } from '../engine.ts';
 import { pushAudit } from '../lib/audit.ts';
+import { assertCourierCanTakeCash } from '../lib/cashRegister.ts';
 import { requireBackOfficeAuth, requirePermission } from '../middleware/auth.ts';
 import { ordersExtrasRouter } from './ordersExtras.ts';
 
@@ -480,7 +481,24 @@ ordersRouter.post('/suborders/:id/transition', requirePermission('orders'), asyn
         sub.stockReserved = false;
       }
 
-      if (parsed.data.courierId !== undefined) sub.courierId = parsed.data.courierId;
+      if (parsed.data.courierId !== undefined) {
+        const nextCourierId = parsed.data.courierId;
+        // Garde-fou C1-bis : un livreur ne prend pas une course qu'il ne peut
+        // pas porter en espèces (plafond, suspension, inactivité).
+        if (nextCourierId && nextCourierId !== sub.courierId && target !== 'DELIVERED') {
+          const previewPayment = state.payments.find(
+            (p) => p.orderId === sub.orderId && p.method === 'COD'
+          );
+          const remainingCodXof = previewPayment
+            ? Math.max(
+                0,
+                previewPayment.expectedAmountXof - previewPayment.collectedAmountXof
+              )
+            : 0;
+          assertCourierCanTakeCash(state, nextCourierId, remainingCodXof);
+        }
+        sub.courierId = nextCourierId;
+      }
 
       if (target === 'DELIVERED') {
         if (

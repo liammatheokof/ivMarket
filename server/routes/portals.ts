@@ -505,6 +505,11 @@ portalsRouter.get('/courier/overview', requirePermission('courier_portal'), (req
       ? {
           balanceXof: cashPosition.balanceXof,
           cashLimitXof: cashPosition.cashLimitXof,
+          floatXof: cashPosition.floatXof,
+          cashInHandsXof: cashPosition.cashInHandsXof,
+          capacityXof: cashPosition.capacityXof,
+          isSuspended: cashPosition.isSuspended,
+          suspensionReason: cashPosition.suspensionReason,
           overLimitXof: cashPosition.overLimitXof,
           isOverLimit: cashPosition.isOverLimit,
           heldHours: cashPosition.heldHours,

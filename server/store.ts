@@ -10,6 +10,7 @@ import {
   type SupabaseHealthInfo,
 } from "./supabase.ts";
 import { isProductionMode } from "./lib/env.ts";
+import { migrateCourierSafeguards } from "./lib/cashRegister.ts";
 
 const DATA_DIR = path.resolve(process.cwd(), "data");
 const DATA_FILE = path.join(DATA_DIR, "store.json");
@@ -198,6 +199,9 @@ function ensureCatalogDefaults(state: DatabaseState): DatabaseState {
   enforceCashOnlyPolicy(state);
   migrateCashCollections(state);
   migrateCashMovements(state);
+  // C1-bis : un livreur au-dessus de son plafond est suspendu, même si l'état
+  // a été produit avant l'introduction de la règle.
+  migrateCourierSafeguards(state);
   if (!Array.isArray(state.cashClosings)) state.cashClosings = [];
   if (!Array.isArray(state.bankDeposits)) state.bankDeposits = [];
   if (!Array.isArray(state.brands)) {

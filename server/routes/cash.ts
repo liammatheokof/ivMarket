@@ -10,6 +10,7 @@ import {
   computeCashRegister,
   courierBalanceXof,
   assertDayNotLocked,
+  syncCourierSuspension,
 } from '../lib/cashRegister.ts';
 import {
   approveClosing,
@@ -158,6 +159,7 @@ cashRouter.post('/cash/remittances', requirePermission('finance'), async (req, r
         balanceAfterXof: balance - amount,
         markedPayments,
         unallocatedXof: Math.max(0, remaining),
+        suspensionLifted: allocation.suspensionLifted,
       };
     });
     res.status(201).json(output);
@@ -232,11 +234,18 @@ cashRouter.post('/cash/adjustments', requirePermission('finance'), async (req, r
         { name: req.auth!.displayName, role: req.auth!.effectiveRole }
       );
 
+      const suspension = syncCourierSuspension(state, courier.id, {
+        actor: req.auth!.displayName,
+        now,
+      });
+
       return {
         movement,
         courierId: courier.id,
         balanceBeforeXof: balance,
         balanceAfterXof: balance + parsed.data.amountXof,
+        courierSuspended: suspension.suspended,
+        suspensionReason: suspension.suspended ? courier.suspensionReason || '' : '',
       };
     });
     res.status(201).json(output);
@@ -247,9 +256,94 @@ cashRouter.post('/cash/adjustments', requirePermission('finance'), async (req, r
 });
 
 /** Plafond d'espèces transportables par livreur (0 = aucun plafond). */
+/** Suspension manuelle : plus aucune nouvelle course cash pour ce livreur. */
+cashRouter.post('/couriers/:id/suspend', requirePermission('logistics'), async (req, res) => {
+  const schema = z.object({ reason: z.string().trim().min(5).max(240) });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Motif de suspension requis (min. 5 caractères).' });
+    return;
+  }
+  try {
+    const courier = await withTransaction((state) => {
+      const target = state.couriers.find((c) => c.id === req.params.id);
+      if (!target) throw Object.assign(new Error('Livreur introuvable.'), { status: 404 });
+      if (target.suspendedAt != null && target.suspensionMode === 'MANUAL') {
+        throw Object.assign(new Error('Livreur déjà suspendu.'), { status: 409 });
+      }
+      const now = new Date().toISOString();
+      target.suspendedAt = now;
+      target.suspensionMode = 'MANUAL';
+      target.suspensionReason = parsed.data.reason;
+      pushAudit(
+        state,
+        'COURIER_SUSPENDED',
+        'COURIER',
+        target.id,
+        `Livreur ${target.name} suspendu : ${parsed.data.reason}`,
+        null,
+        null,
+        { name: req.auth!.displayName, role: req.auth!.effectiveRole }
+      );
+      return target;
+    });
+    res.status(201).json(courier);
+  } catch (err: unknown) {
+    const e = err as { status?: number; message?: string };
+    res.status(e.status || 500).json({ error: e.message || 'Erreur serveur' });
+  }
+});
+
+/** Réactivation : la mesure est levée, les nouvelles courses redeviennent possibles. */
+cashRouter.post('/couriers/:id/resume', requirePermission('logistics'), async (req, res) => {
+  const schema = z.object({ note: z.string().trim().max(240).optional().default('') });
+  const parsed = schema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Réactivation invalide.' });
+    return;
+  }
+  try {
+    const result = await withTransaction((state) => {
+      const target = state.couriers.find((c) => c.id === req.params.id);
+      if (!target) throw Object.assign(new Error('Livreur introuvable.'), { status: 404 });
+      const balance = courierBalanceXof(state, target.id);
+      const limit = typeof target.cashLimitXof === 'number' ? target.cashLimitXof : DEFAULT_CASH_LIMIT_XOF;
+      if (limit > 0 && balance > limit) {
+        throw Object.assign(
+          new Error(
+            `Réactivation impossible : ${target.name} détient ${balance} FCFA pour un plafond de ${limit} FCFA. Une remise de caisse est requise.`
+          ),
+          { status: 400 }
+        );
+      }
+      const previous = target.suspensionReason;
+      target.suspendedAt = null;
+      target.suspensionMode = null;
+      target.suspensionReason = '';
+      pushAudit(
+        state,
+        'COURIER_RESUMED',
+        'COURIER',
+        target.id,
+        `Livreur ${target.name} réactivé${previous ? ` (suspension levée : ${previous})` : ''}${parsed.data.note ? ` — ${parsed.data.note}` : ''}.`,
+        null,
+        null,
+        { name: req.auth!.displayName, role: req.auth!.effectiveRole }
+      );
+      return target;
+    });
+    res.json(result);
+  } catch (err: unknown) {
+    const e = err as { status?: number; message?: string };
+    res.status(e.status || 500).json({ error: e.message || 'Erreur serveur' });
+  }
+});
+
 cashRouter.patch('/couriers/:id/cash-limit', requirePermission('logistics'), async (req, res) => {
   const schema = z.object({
     cashLimitXof: z.coerce.number().int().min(0).max(10_000_000),
+    /** Fonds de caisse (monnaie) — optionnel, conserve la valeur existante si omis. */
+    floatXof: z.coerce.number().int().min(0).max(1_000_000).optional(),
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
@@ -262,6 +356,7 @@ cashRouter.patch('/couriers/:id/cash-limit', requirePermission('logistics'), asy
       if (!target) throw Object.assign(new Error('Livreur introuvable.'), { status: 404 });
       const before = typeof target.cashLimitXof === 'number' ? target.cashLimitXof : DEFAULT_CASH_LIMIT_XOF;
       target.cashLimitXof = parsed.data.cashLimitXof;
+      if (parsed.data.floatXof !== undefined) target.floatXof = parsed.data.floatXof;
       pushAudit(
         state,
         'COURIER_CASH_LIMIT_UPDATED',

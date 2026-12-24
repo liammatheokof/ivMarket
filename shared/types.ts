@@ -247,6 +247,17 @@ export interface Courier {
    * (FCFA). `0` = pas de plafond. Alimente l'alerte « caisse livreur ».
    */
   cashLimitXof?: number;
+  /**
+   * Fonds de caisse permanent confié au livreur pour rendre la monnaie (FCFA).
+   * Ce n'est pas de la recette : il n'entre pas dans le grand livre et ne
+   * s'additionne donc pas au solde à remettre. `0` = pas de fonds de caisse.
+   */
+  floatXof?: number;
+  /** Suspension : plus aucune nouvelle course avec encaissement. */
+  suspendedAt?: string | null;
+  suspensionReason?: string;
+  /** `AUTO_LIMIT` = déclenchée par un dépassement de plafond, `MANUAL` = décision humaine. */
+  suspensionMode?: 'AUTO_LIMIT' | 'MANUAL' | null;
 }
 
 export type CashMovementType = 'COLLECT' | 'REMIT' | 'ADJUST';
@@ -297,9 +308,20 @@ export interface CourierCashPosition {
   remittedXof: number;
   adjustmentsXof: number;
   cashLimitXof: number;
+  /** Fonds de caisse permanent (monnaie), hors recette. */
+  floatXof: number;
+  /** Espèces physiquement en poche = recette détenue + fonds de caisse. */
+  cashInHandsXof: number;
+  /** Capacité restante avant plafond (`0` = plafond atteint, `0` limite si plafond 0). */
+  capacityXof: number;
   /** Montant au-delà du plafond (0 si dans les limites). */
   overLimitXof: number;
   isOverLimit: boolean;
+  /** Livreur suspendu pour la prise de nouvelles courses cash. */
+  isSuspended: boolean;
+  suspensionReason: string;
+  suspensionMode: 'AUTO_LIMIT' | 'MANUAL' | null;
+  suspendedAt: string | null;
   /** Date du plus ancien encaissement encore détenu (null si caisse vide). */
   oldestHeldAt: string | null;
   heldHours: number | null;
@@ -392,6 +414,7 @@ export interface CashRegisterOverview {
     remittedXof: number;
     adjustmentsXof: number;
     overLimitCount: number;
+    suspendedCount: number;
     staleCount: number;
     couriersWithCash: number;
   };
@@ -696,7 +719,7 @@ export interface AuditLog {
   actor: string;
   role: RoleCode;
   action: string;
-  entityType: 'SUPPLIER' | 'PRODUCT' | 'OFFER' | 'INVENTORY' | 'ORDER' | 'SUB_ORDER' | 'PAYMENT' | 'CASH' | 'CASH_CLOSING' | 'BANK_DEPOSIT' | 'SETTLEMENT' | 'EXPENSE' | 'REFUND' | 'RECONCILIATION' | 'SETTINGS' | 'CATEGORY' | 'BRAND' | 'USER';
+  entityType: 'COURIER' | 'SUPPLIER' | 'PRODUCT' | 'OFFER' | 'INVENTORY' | 'ORDER' | 'SUB_ORDER' | 'PAYMENT' | 'CASH' | 'CASH_CLOSING' | 'BANK_DEPOSIT' | 'SETTLEMENT' | 'EXPENSE' | 'REFUND' | 'RECONCILIATION' | 'SETTINGS' | 'CATEGORY' | 'BRAND' | 'USER';
   entityId: string;
   summary: string;
   beforeValue: string | null;

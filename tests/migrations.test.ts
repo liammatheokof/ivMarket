@@ -140,3 +140,24 @@ test('migration 009 — clôtures de caisse (Z) et dépôts bancaires, non destr
   assert.match(sql, /CREATE POLICY cash_closings_write_finance ON public\.cash_closings/);
   assert.match(sql, /CREATE POLICY cash_closings_no_update_when_locked ON public\.cash_closings[\s\S]*?USING \(locked_at IS NULL\)/);
 });
+
+test('migration 010 — garde-fous caisse livreur (fonds de caisse + suspension)', () => {
+  const sql = getMigrationSql('010');
+  assert.ok(sql.length > 1000, 'Expected migration 010 SQL content to be populated');
+
+  // Non destructif et rejouable
+  assert.doesNotMatch(sql, /\bDROP\s+TABLE\b/i);
+  assert.doesNotMatch(sql, /\bTRUNCATE\b/i);
+  assert.match(sql, /ADD COLUMN IF NOT EXISTS float_xof INTEGER NOT NULL DEFAULT 5000/);
+  assert.match(sql, /ADD COLUMN IF NOT EXISTS suspended_at TIMESTAMPTZ/);
+  assert.match(sql, /ADD COLUMN IF NOT EXISTS suspension_mode TEXT/);
+
+  // Intégrité : pas de fonds négatif, pas de statut de suspension inventé
+  assert.match(sql, /ADD CONSTRAINT couriers_float_xof_check CHECK \(float_xof >= 0\)/);
+  assert.match(sql, /CHECK \(suspension_mode IS NULL OR suspension_mode IN \('AUTO_LIMIT', 'MANUAL'\)\)/);
+
+  // Vue de contrôle : capacité restante calculée côté base
+  assert.match(sql, /CREATE OR REPLACE VIEW public\.courier_cash_safeguards/);
+  assert.match(sql, /capacity_xof/);
+  assert.match(sql, /is_over_limit/);
+});

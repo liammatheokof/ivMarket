@@ -5,7 +5,11 @@ import type {
   Order,
   SupplierSubOrder,
 } from '../../shared/types.ts';
-import { upsertCollectMovement } from './cashRegister.ts';
+import {
+  courierCashLimitXof,
+  syncCourierSuspension,
+  upsertCollectMovement,
+} from './cashRegister.ts';
 
 /** Statuts de sous-commande considérés comme « livrée » (le colis est parti). */
 export const DELIVERED_SUB_STATUSES: SupplierSubOrder['status'][] = [
@@ -89,6 +93,9 @@ export interface DeliveryCollectionResult {
   /** Solde de caisse du livreur après encaissement (null si rien encaissé). */
   courierBalanceAfterXof: number | null;
   overLimit: boolean;
+  /** Vrai si l'encaissement a déclenché (ou maintenu) la suspension du livreur. */
+  courierSuspended: boolean;
+  suspensionReason: string;
 }
 
 function badRequest(message: string): never {
@@ -148,6 +155,8 @@ export function collectCashAtDelivery(
       receipt: null,
       courierBalanceAfterXof: null,
       overLimit: false,
+      courierSuspended: false,
+      suspensionReason: '',
     };
   }
 
@@ -170,6 +179,8 @@ export function collectCashAtDelivery(
       receipt: null,
       courierBalanceAfterXof: null,
       overLimit: false,
+      courierSuspended: false,
+      suspensionReason: '',
     };
   }
 
@@ -234,7 +245,9 @@ export function collectCashAtDelivery(
           .filter((m) => m.courierId === courierId)
           .reduce((sum, m) => sum + m.amountXof, 0);
   const courier = state.couriers.find((c) => c.id === courierId);
-  const limit = typeof courier?.cashLimitXof === 'number' ? courier.cashLimitXof : 100_000;
+  const limit = courierCashLimitXof(courier);
+  // Plafond dépassé → le livreur est suspendu pour les nouvelles courses cash.
+  const suspension = syncCourierSuspension(state, courierId, { actor: input.actor, now });
 
   return {
     dueXof: due,
@@ -256,5 +269,7 @@ export function collectCashAtDelivery(
     },
     courierBalanceAfterXof: balanceAfter,
     overLimit: limit > 0 && balanceAfter !== null && balanceAfter > limit,
+    courierSuspended: suspension.suspended,
+    suspensionReason: suspension.suspended ? courier?.suspensionReason || '' : '',
   };
 }

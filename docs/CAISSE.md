@@ -240,7 +240,59 @@ Nouvelles tables Supabase (migration `009_cash_closings_deposits.sql`) :
 `(courier_id, business_date)`) et `bank_deposits`. En local, l'état vit dans
 `data/store.json` (`cashClosings`, `bankDeposits`), sans dépendance à Supabase.
 
-## 10. Hors périmètre (chantiers suivants)
+## 10. Plafond, fonds de caisse et suspension (C1-bis)
+
+Le plafond existait comme **alerte** ; il devient une **règle bloquante**.
+
+### 10.1 Fonds de caisse (`floatXof`)
+
+Monnaie confiée au livreur pour rendre la monnaie. Ce n'est **pas** de la recette :
+
+- il n'entre pas dans `cashMovements` (le solde à remettre reste inchangé) ;
+- il s'ajoute au contraire au solde pour donner les **espèces physiquement en poche** :
+  `cashInHandsXof = balanceXof + floatXof` ;
+- la **capacité restante** est `plafond − balanceXof` (`∞` si plafond `0`).
+
+Par défaut 5 000 FCFA ; éditable avec le plafond
+(`PATCH /couriers/:id/cash-limit`), visible dans la caisse et sur le portail livreur.
+
+### 10.2 Affectation bloquée
+
+Toute affectation d'une course à encaisser passe par `assertCourierCanTakeCash` :
+
+| Situation | Résultat |
+| --- | --- |
+| livreur inactif | `400` |
+| livreur suspendu et course avec cash | `409` (une livraison déjà payée reste possible) |
+| `balance + COD de la commande > plafond` | `409` avec solde, plafond et capacité restante |
+
+Le contrôle est fait dans la même transaction que la transition de sous-commande, donc
+avant que la course ne soit réellement confiée au livreur.
+
+### 10.3 Suspension
+
+| Mode | Déclencheur | Levée |
+| --- | --- | --- |
+| `AUTO_LIMIT` | encaissement (ou ajustement) qui porte le solde au-dessus du plafond | automatique dès que le solde repasse dessous (remise, clôture, ajustement) |
+| `MANUAL` | `POST /couriers/:id/suspend` avec motif ≥ 5 caractères | `POST /couriers/:id/resume`, refusée tant que le solde dépasse le plafond |
+
+La suspension est une mesure **de caisse** : elle bloque les nouvelles courses à encaisser,
+pas les livraisons déjà en cours ni les livraisons déjà payées. L'état, le motif et le mode
+sont exposés partout (caisse, liste des livreurs, portail livreur).
+
+### 10.4 Reprise de données
+
+`migrateCourierSafeguards` tourne au chargement de l'état : tout livreur dont la caisse
+dépasse déjà le plafond est suspendu en `AUTO_LIMIT` (idempotent, la date de suspension ne
+bouge plus ensuite). Un état produit avant la règle reste donc cohérent sans intervention.
+
+### 10.5 Données
+
+Migration `010_courier_cash_safeguards.sql` : `couriers.float_xof` (défaut 5 000, ≥ 0),
+`suspended_at`, `suspension_reason`, `suspension_mode` (`AUTO_LIMIT`/`MANUAL`), index partiel
+sur les suspendus et vue `courier_cash_safeguards` (solde, fonds, capacité, dépassement).
+
+## 11. Hors périmètre (chantiers suivants)
 
 - C4 : reçu client imprimable / WhatsApp.
 - C5 : écarts et retenues (barème, imputation sur la paie du livreur) — le motif

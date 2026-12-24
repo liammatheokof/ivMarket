@@ -416,11 +416,81 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           description: Livreur introuvable
+  /couriers/{id}/suspend:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Caisse]
+      operationId: suspendCourier
+      summary: Suspendre un livreur (droit logistique)
+      description: >-
+        Bloque toute nouvelle affectation de course à encaisser. Les livraisons
+        déjà en cours restent possibles : la suspension est une mesure de caisse.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 5
+                  maxLength: 240
+      responses:
+        '201':
+          description: Livreur suspendu (mode MANUAL)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Livreur déjà suspendu
+  /couriers/{id}/resume:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Caisse]
+      operationId: resumeCourier
+      summary: Réactiver un livreur suspendu (droit logistique)
+      description: >-
+        Refusé tant que le solde de caisse dépasse le plafond : une remise est
+        alors requise avant réactivation.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Livreur réactivé
+        '400':
+          description: Solde au-delà du plafond — remise requise
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /couriers/{id}/cash-limit:
     patch:
       tags: [Caisse]
       operationId: updateCourierCashLimit
-      summary: Plafond d'espèces transportées par un livreur (droit logistique)
+      summary: Plafond d'espèces et fonds de caisse d'un livreur (droit logistique)
       parameters:
         - name: id
           in: path
@@ -439,6 +509,13 @@ paths:
                   type: integer
                   minimum: 0
                   description: Plafond en FCFA (0 = illimité)
+                floatXof:
+                  type: integer
+                  minimum: 0
+                  maximum: 1000000
+                  description: >-
+                    Fonds de caisse (monnaie confiée) en FCFA. Hors recette : n'entre
+                    pas dans le grand livre et ne s'ajoute pas au solde à remettre.
       responses:
         '200':
           description: Livreur mis à jour
@@ -498,7 +575,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: ['001', '002', '003', '004', '005', '006', '007', '008', '009']
+            enum: ['001', '002', '003', '004', '005', '006', '007', '008', '009', '010']
             default: '001'
       responses:
         '200':

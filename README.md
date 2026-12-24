@@ -22,7 +22,7 @@ Scripts disponibles :
 | `npm run build` | Build de production Vite dans `dist/` |
 | `npm start` | Sert le build de production (`NODE_ENV=production` exigé, voir `.env.example`) |
 | `npm run lint` | Vérification TypeScript (`tsc --noEmit`, `strict: true`) |
-| `npm test` | Tests métier + cash only + caisse livreur + clôture Z + drift OpenAPI (89 tests) |
+| `npm test` | Tests métier + cash only + caisse livreur + clôture Z + drift OpenAPI (101 tests) |
 | `npm run preview` | Prévisualisation du build |
 
 ## Surfaces applicatives
@@ -68,10 +68,10 @@ dans l'ordre ; état de santé sur `GET /api/v1/health` (`supabaseActive: true`)
 npm test
 ```
 
-89 tests : 7 scénarios métier de bout en bout (attribution, sous-commandes, COD, RBAC, SAV),
+101 tests : 7 scénarios métier de bout en bout (attribution, sous-commandes, COD, RBAC, SAV),
 10 tests **cash only** (verrouillage de la décision espèces : modèle, seed, normalisation,
 checkout, routes archivées, migration `CashCollection`), 8 tests spreadsheet, 6 tests HTTP, 4 tests preuves de livraison,
 3 tests E2E boutique, 3 tests OpenAPI (anti-dérive), 3 tests d'authentification, 6 tests
 paiements historiques (Sandbox en mode `PAYMENTS_LEGACY`), **10 tests de caisse livreur** (`tests/cash-register.test.ts`), **11 tests d'encaissement
-à la livraison** (`tests/delivery-collection.test.ts`), **14 tests de clôture de caisse**
-(`tests/cash-closing.test.ts` : Z, écarts, verrouillage, dépôt bancaire, CSV) et 4 tests de migrations.
+à la livraison** (`tests/delivery-collection.test.ts`), **11 tests de garde-fous caisse** (`tests/courier-safeguards.test.ts`), **14 tests de clôture de caisse**
+(`tests/cash-closing.test.ts` : Z, écarts, verrouillage, dépôt bancaire, CSV) et 5 tests de migrations.
