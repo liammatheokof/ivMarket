@@ -5,6 +5,7 @@ import type {
   DatabaseState,
 } from '../../shared/types.ts';
 import { applyRemittance, courierBalanceXof } from './cashRegister.ts';
+import { enforceVarianceSanction, recordVarianceCase } from './cashVariance.ts';
 
 /** Écart en valeur absolue au-delà duquel l'accord du superviseur est requis. */
 export const SUPERVISOR_THRESHOLD_XOF = 0;
@@ -164,6 +165,8 @@ export interface ValidateClosingResult {
   closing: CashClosing;
   remittanceMovements: CashMovement[];
   adjustmentMovement: CashMovement | null;
+  /** Dossier d'écart ouvert par la validation (C5), null si écart nul. */
+  varianceCaseId: string | null;
   balanceAfterXof: number;
   needsSupervisor: boolean;
 }
@@ -256,6 +259,25 @@ export function validateClosing(
     }
   }
 
+  // C5 : tout écart devient un dossier à instruire (constat → explication →
+  // décision), avec une échéance et une sanction graduée par livreur.
+  let varianceCaseId: string | null = null;
+  if (variance !== 0) {
+    const varianceCase = recordVarianceCase(state, {
+      courierId: closing.courierId,
+      courierName: closing.courierName,
+      closing,
+      movementId: adjustmentMovement?.id ?? null,
+      amountXof: variance,
+      businessDate: closing.businessDate,
+      actor: input.actor,
+      now: input.now,
+      initialExplanation: closing.varianceReason,
+    });
+    varianceCaseId = varianceCase?.id ?? null;
+    if (varianceCaseId) enforceVarianceSanction(state, closing.courierId, { actor: input.actor, now: input.now });
+  }
+
   // Écart nul : rien à arbitrer, le superviseur n'a pas à trancher.
   if (Math.abs(variance) <= SUPERVISOR_THRESHOLD_XOF) {
     closing.status = 'APPROVED';
@@ -270,6 +292,7 @@ export function validateClosing(
     adjustmentMovement,
     balanceAfterXof: courierBalanceXof(state, closing.courierId),
     needsSupervisor: closing.status === 'VALIDATED',
+    varianceCaseId,
   };
 }
 

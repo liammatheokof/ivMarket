@@ -269,6 +269,7 @@ function createEmptyProductionState(): DatabaseState {
     cashClosings: [],
     bankDeposits: [],
   receipts: [],
+  varianceCases: [],
     settlements: [],
     expenses: [],
     refunds: [],

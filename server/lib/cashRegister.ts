@@ -6,6 +6,7 @@ import type {
   CourierCashPosition,
   DatabaseState,
 } from '../../shared/types.ts';
+import { varianceKpis } from './cashVariance.ts';
 
 /** Plafond par défaut d'espèces transportées par un livreur (FCFA). */
 export const DEFAULT_CASH_LIMIT_XOF = 100_000;
@@ -271,6 +272,10 @@ export function computeCashRegister(
       suspendedCount: acc.suspendedCount + (c.isSuspended ? 1 : 0),
       staleCount: acc.staleCount + (c.isStale ? 1 : 0),
       couriersWithCash: acc.couriersWithCash + (c.balanceXof > 0 ? 1 : 0),
+      varianceRatePct: 0,
+      openVarianceCount: 0,
+      overdueVarianceCount: 0,
+      pendingDeductionsXof: 0,
     }),
     {
       balanceXof: 0,
@@ -281,8 +286,21 @@ export function computeCashRegister(
       suspendedCount: 0,
       staleCount: 0,
       couriersWithCash: 0,
+      varianceRatePct: 0,
+      openVarianceCount: 0,
+      overdueVarianceCount: 0,
+      pendingDeductionsXof: 0,
     }
   );
+
+  // KPI d'écarts (C5) : taux rapporté aux espèces remises, dossiers en retard.
+  const variance = varianceKpis(state, now.toISOString());
+  const totalRemitted = totals.remittedXof;
+  totals.varianceRatePct =
+    totalRemitted > 0 ? Math.round((variance.varianceXof / totalRemitted) * 10_000) / 100 : 0;
+  totals.openVarianceCount = variance.openCount + variance.explainedCount;
+  totals.overdueVarianceCount = variance.overdueCount;
+  totals.pendingDeductionsXof = variance.pendingDeductionsXof;
 
   return {
     generatedAt: now.toISOString(),

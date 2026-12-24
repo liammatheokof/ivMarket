@@ -245,7 +245,32 @@ de reconstruire.
 - **À faire :** reçu numéroté (mentions légales ivoiriennes, TVA plus tard), QR de vérification, envoi SMS/WhatsApp, impression thermique 58 mm depuis le portail livreur, journal immuable (hash chaîné).
 - **Critères :** chaque livraison COD produit un reçu unique et vérifiable ; un reçu rejoué après 2 ans est retrouvable.
 
-#### **C5 · Écarts, pertes et litiges de caisse** — 3–4 j
+#### **C5 · Écarts, pertes et litiges de caisse** — 3–4 j — ✅ **livré**
+
+> **Implémenté** (voir `docs/CAISSE.md` §12) :
+> - **dossier d'écart** `EC-AAAA-NNNN` ouvert automatiquement à la validation d'une
+>   clôture non équilibrée : `OPEN` (constat) → `EXPLAINED` (explication ≥ 10
+>   caractères) → `RESOLVED` (décision), échéance **7 jours** ;
+> - **trois décisions** bornées par l'écart : `DEDUCTION` (retenue, créance à
+>   prélever au règlement), `REFUND` (le livreur rapporte, rentrée de caisse
+>   tracée), `WRITE_OFF` (perte assumée) ; un excédent ne peut pas être retenu ;
+> - **imputation comptable** : `SHORTAGE` (sortie) pour un abandon,
+>   `COURIER_PENALTY` (entrée) pour une récupération ;
+> - **sanction graduée** : 2 écarts en 30 jours suspendent le livreur (levée
+>   explicite après instruction) ;
+> - **KPI** : taux d'écart par livreur rapporté aux espèces remises, dossiers à
+>   instruire, retards > 7 j, retenues en attente — exposés dans `/cash/overview`
+>   et l'onglet Caisse ;
+> - UI Logistique › Caisse : carte « Écarts de caisse » (KPI, tableau, modales
+>   expliquer/décider, bouton « Retenue prélevée ») ;
+> - migration `012_cash_variance_cases.sql` (contraintes d'état, unicité par
+>   clôture, vue `courier_variance_kpis`, RLS) ;
+> - **12 tests dédiés** `tests/cash-variance.test.ts` + 1 test de migration.
+>
+> **Reste hors C5 :** le module de paie livreur qui consomme les retenues
+> (C8 côté règlements) et la notification SMS de l'écart (C9).
+
+##### Détail initial du chantier
 - **À faire :** workflow manquant/excédent (constat → explication → décision : retenue sur commission, remboursement, abandon), imputation comptable (`SHORTAGE`/`LOSS`), historique par livreur, sanction graduée, blocage automatique après N écarts.
 - **Critères :** aucun écart ne reste « ouvert » > 7 j ; le taux d'écart par livreur est un KPI affiché ; une retenue se répercute dans le règlement du livreur.
 

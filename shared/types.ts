@@ -337,6 +337,62 @@ export interface CourierCashPosition {
  * Chaque encaissement à la livraison produit **un** reçu, chaîné aux précédents
  * par empreinte SHA-256 : réécrire un reçu casse la chaîne et devient détectable.
  */
+/**
+ * Dossier d'écart de caisse (chantier C5).
+ *
+ * Un écart de clôture (C3) ne se « corrige » pas : il devient un dossier à
+ * instruire — constat → explication du livreur → décision (retenue,
+ * remboursement, abandon) — avec une échéance à 7 jours.
+ */
+export type VarianceCaseStatus = 'OPEN' | 'EXPLAINED' | 'RESOLVED';
+export type VarianceDecision = 'DEDUCTION' | 'REFUND' | 'WRITE_OFF';
+
+export const VARIANCE_STATUS_LABELS: Record<VarianceCaseStatus, string> = {
+  OPEN: 'À expliquer',
+  EXPLAINED: 'À arbitrer',
+  RESOLVED: 'Instruit',
+};
+
+export const VARIANCE_DECISION_LABELS: Record<VarianceDecision, string> = {
+  DEDUCTION: 'Retenue sur règlement',
+  REFUND: 'Remboursement par le livreur',
+  WRITE_OFF: 'Abandon (perte)',
+};
+
+export interface CashVarianceCase {
+  id: string;
+  /** Référence du dossier : `EC-AAAA-NNNN`. */
+  reference: string;
+  courierId: string;
+  courierName: string;
+  closingId: string | null;
+  closingReference: string | null;
+  /** Mouvement `ADJUST` à l'origine du dossier. */
+  movementId: string | null;
+  businessDate: string;
+  /** Signé : négatif = manquant, positif = excédent constaté. */
+  amountXof: number;
+  status: VarianceCaseStatus;
+  detectedBy: string;
+  detectedAt: string;
+  /** Échéance d'instruction : 7 jours après le constat. */
+  dueAt: string;
+  explanation: string;
+  explainedBy: string | null;
+  explainedAt: string | null;
+  decision: VarianceDecision | null;
+  /** Montant effectivement imputé (≤ |écart|). */
+  decisionXof: number;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decisionNote: string;
+  /** Référence de l'écriture au grand livre financier (abandon / retenue). */
+  ledgerReference: string | null;
+  /** Vrai tant que la retenue n'a pas été prélevée sur le règlement du livreur. */
+  deductionPending: boolean;
+  deductionSettledAt: string | null;
+}
+
 export type ReceiptStatus = 'ISSUED' | 'VOID';
 
 export interface ReceiptLine {
@@ -473,6 +529,12 @@ export interface CashRegisterOverview {
     adjustmentsXof: number;
     overLimitCount: number;
     suspendedCount: number;
+    /** Taux d'écart global = |écarts| constatés / espèces remises × 100. */
+    varianceRatePct: number;
+    openVarianceCount: number;
+    overdueVarianceCount: number;
+    /** Retenues décidées et pas encore prélevées (C5). */
+    pendingDeductionsXof: number;
     staleCount: number;
     couriersWithCash: number;
   };
@@ -749,7 +811,11 @@ export interface FinancialLedgerEntry {
     | 'PAYMENT_FEE'
     | 'LOGISTICS_COST'
     | 'EXPENSE'
-    | 'REFUND';
+    | 'REFUND'
+    /** Perte pour espèces manquantes constatées et abandonnées (C5). */
+    | 'SHORTAGE'
+    /** Récupération d'un écart sur le règlement du livreur (C5). */
+    | 'COURIER_PENALTY';
   amountXof: number; // Toujours entier positif en FCFA
   reference: string;
   orderId: string | null;
@@ -777,7 +843,7 @@ export interface AuditLog {
   actor: string;
   role: RoleCode;
   action: string;
-  entityType: 'COURIER' | 'RECEIPT' | 'SUPPLIER' | 'PRODUCT' | 'OFFER' | 'INVENTORY' | 'ORDER' | 'SUB_ORDER' | 'PAYMENT' | 'CASH' | 'CASH_CLOSING' | 'BANK_DEPOSIT' | 'SETTLEMENT' | 'EXPENSE' | 'REFUND' | 'RECONCILIATION' | 'SETTINGS' | 'CATEGORY' | 'BRAND' | 'USER';
+  entityType: 'COURIER' | 'RECEIPT' | 'VARIANCE_CASE' | 'SUPPLIER' | 'PRODUCT' | 'OFFER' | 'INVENTORY' | 'ORDER' | 'SUB_ORDER' | 'PAYMENT' | 'CASH' | 'CASH_CLOSING' | 'BANK_DEPOSIT' | 'SETTLEMENT' | 'EXPENSE' | 'REFUND' | 'RECONCILIATION' | 'SETTINGS' | 'CATEGORY' | 'BRAND' | 'USER';
   entityId: string;
   summary: string;
   beforeValue: string | null;
@@ -1400,6 +1466,8 @@ export interface DatabaseState {
   bankDeposits: BankDeposit[];
   /** Reçus d'encaissement numérotés et chaînés — chantier C4. */
   receipts: Receipt[];
+  /** Dossiers d'écart de caisse (manquants/excédents) — chantier C5. */
+  varianceCases: CashVarianceCase[];
   settlements: SupplierSettlement[];
   expenses: ExpenseRecord[];
   refunds?: RefundRecord[];

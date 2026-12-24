@@ -3,6 +3,7 @@ import type {
   BankDeposit,
   Brand,
   CashClosing,
+  CashVarianceCase,
   Receipt,
   CashRegisterOverview,
   DashboardMetrics,
@@ -542,6 +543,56 @@ export const api = {
     request<Receipt>(`/api/v1/receipts/${encodeURIComponent(number)}/void`, {
       method: 'POST',
       body: JSON.stringify({ reason }),
+    }),
+  varianceCases: (params: { status?: string; courierId?: string } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.status) qs.set('status', params.status);
+    if (params.courierId) qs.set('courierId', params.courierId);
+    const query = qs.toString();
+    return request<{
+      count: number;
+      kpis: {
+        total: number;
+        openCount: number;
+        explainedCount: number;
+        resolvedCount: number;
+        overdueCount: number;
+        varianceXof: number;
+        shortageXof: number;
+        overageXof: number;
+        writtenOffXof: number;
+        recoveredXof: number;
+        pendingDeductionsXof: number;
+        byCourier: Array<{
+          courierId: string;
+          courierName: string;
+          cases: number;
+          varianceXof: number;
+          varianceRatePct: number;
+          pendingDeductionsXof: number;
+        }>;
+        overdue: Array<{ reference: string; courierName: string; amountXof: number; dueAt: string }>;
+      };
+      cases: Array<CashVarianceCase & { overdue: boolean; daysLeft: number }>;
+    }>(`/api/v1/cash/variance-cases${query ? `?${query}` : ''}`);
+  },
+  explainVarianceCase: (id: string, explanation: string) =>
+    request<CashVarianceCase>(`/api/v1/cash/variance-cases/${id}/explain`, {
+      method: 'POST',
+      body: JSON.stringify({ explanation }),
+    }),
+  decideVarianceCase: (
+    id: string,
+    payload: { decision: 'DEDUCTION' | 'REFUND' | 'WRITE_OFF'; amountXof?: number; note: string }
+  ) =>
+    request<{ varianceCase: CashVarianceCase }>(`/api/v1/cash/variance-cases/${id}/decide`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  settleVarianceDeduction: (id: string, note = '') =>
+    request<CashVarianceCase>(`/api/v1/cash/variance-cases/${id}/settle`, {
+      method: 'POST',
+      body: JSON.stringify({ note }),
     }),
   cashClosings: (date?: string, courierId?: string) => {
     const qs = new URLSearchParams();

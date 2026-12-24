@@ -349,8 +349,68 @@ encaissement, chaîne (scellement, rupture détectée), vérification par code c
 annulation motivée sans suppression, masquage du téléphone, rendu 58 mm + QR +
 échappement HTML, parcours HTTP livraison → reçu → public → annulation.
 
-## 12. Hors périmètre (chantiers suivants)
+## 12. Écarts, pertes et retenues (C5)
 
-- C5 : écarts et retenues (barème, imputation sur la paie du livreur) — le motif
-  et l'`ADJUST` de C3 sont la matière première de ce chantier.
-- C9 : envoi automatique du reçu par SMS/WhatsApp (le lien imprimable existe déjà).
+Le Z dit ce qui manque ; C5 dit ce qu'on en fait. Un écart constaté n'est jamais
+« corrigé » : il devient un **dossier d'écart** à instruire.
+
+### 12.1 Cycle de vie
+
+```
+OPEN ──explain (≥ 10 car.)──▶ EXPLAINED ──decide──▶ RESOLVED
+ │                               │                    │
+ └──────────── échéance 7 jours ─┴─ retard signalé    ├─ DEDUCTION  (retenue)
+                                                       ├─ REFUND     (le livreur rapporte)
+                                                       └─ WRITE_OFF  (perte assumée)
+```
+
+Le dossier est ouvert **automatiquement** à la validation d'une clôture non
+équilibrée (C3), avec le motif de clôture comme explication initiale si celui-ci
+fait au moins 10 caractères. Référence `EC-AAAA-NNNN`.
+
+### 12.2 Décisions et imputation comptable
+
+| Décision | Effet caisse | Écriture au grand livre |
+| --- | --- | --- |
+| `DEDUCTION` | aucune (créance sur le livreur) | `COURIER_PENALTY` (entrée), créance à prélever au règlement |
+| `REFUND` | rentrée `ADJUST` positif dans la caisse du livreur | `COURIER_PENALTY` (entrée) |
+| `WRITE_OFF` | aucune | `SHORTAGE` (sortie) — la perte est assumée |
+
+Règles : décision ≤ \|écart\|, motif ≥ 5 caractères, explication obligatoire
+avant décision, un excédent ne peut pas être retenu, une décision ne se rejoue pas.
+`POST /cash/variance-cases/:id/settle` marque la retenue comme prélevée (elle est
+consommée par le règlement du livreur, module de paie à venir).
+
+### 12.3 Sanction graduée
+
+À partir de **2 écarts en 30 jours**, le livreur est suspendu (motif explicite).
+La levée reste une décision humaine (`POST /couriers/:id/resume`), conditionnée
+au solde sous plafond — la sanction ne s'auto-annule pas.
+
+### 12.4 KPI exposés
+
+`GET /cash/variance-cases` et `GET /cash/overview` renvoient : nombre de dossiers
+par statut, total des écarts, manquants/excédents, abandons, récupérations,
+**retenues en attente**, **taux d'écart par livreur** (rapporté aux espèces
+remises) et **écarts en retard** (> 7 jours).
+
+### 12.5 API
+
+| Méthode | Route | Rôle |
+| --- | --- | --- |
+| `GET` | `/cash/variance-cases?status=&courierId=` | Dossiers + KPI |
+| `POST` | `/cash/variance-cases/:id/explain` | Explication du livreur |
+| `POST` | `/cash/variance-cases/:id/decide` | Décision (retenue/remboursement/abandon) |
+| `POST` | `/cash/variance-cases/:id/settle` | Retenue prélevée au règlement |
+
+### 12.6 Données
+
+Migration `012_cash_variance_cases.sql` : unicité par clôture, décision ≤ \|écart\|,
+états cohérents (instruit ⇒ décision + auteur, expliqué ⇒ explication ≥ 10),
+interdiction de retenue sur excédent, vue `courier_variance_kpis` (taux, retards,
+retenues). En local, l'état vit dans `data/store.json` (`varianceCases`).
+
+## 13. Hors périmètre (chantiers suivants)
+
+- Module de paie livreur consommant les retenues (reste de C5 côté règlements/C8).
+- C9 : envoi automatique du reçu et de l'écart par SMS/WhatsApp.

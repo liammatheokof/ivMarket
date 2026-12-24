@@ -348,6 +348,148 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           description: Reçu introuvable (texte brut)
+  /cash/variance-cases:
+    get:
+      tags: [Caisse]
+      operationId: listVarianceCases
+      summary: Dossiers d'écart de caisse et KPI (taux, retards, retenues)
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [OPEN, EXPLAINED, RESOLVED]
+        - name: courierId
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: >-
+            Dossiers (avec échéance et retard) et KPI : écarts par livreur, taux
+            d'écart sur les espèces remises, retenues en attente, écarts > 7 j
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /cash/variance-cases/{id}/explain:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Identifiant ou référence `EC-AAAA-NNNN`
+    post:
+      tags: [Caisse]
+      operationId: explainVarianceCase
+      summary: Expliquer un écart (motif ≥ 10 caractères)
+      description: >-
+        Passe le dossier de `OPEN` à `EXPLAINED`. Une décision ne peut pas être
+        prise avant cette étape : l'écart doit d'abord être raconté.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [explanation]
+              properties:
+                explanation:
+                  type: string
+                  minLength: 10
+                  maxLength: 400
+      responses:
+        '200':
+          description: Dossier expliqué
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Dossier déjà instruit
+  /cash/variance-cases/{id}/decide:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Caisse]
+      operationId: decideVarianceCase
+      summary: Trancher l'écart — retenue, remboursement ou abandon
+      description: >-
+        Écrit l'imputation comptable : `SHORTAGE` (sortie) pour un abandon,
+        `COURIER_PENALTY` (entrée) pour une retenue ou un remboursement. Une
+        retenue crée une créance prélevée au prochain règlement
+        (`deductionPending`). Un excédent ne peut pas faire l'objet d'une retenue.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, note]
+              properties:
+                decision:
+                  type: string
+                  enum: [DEDUCTION, REFUND, WRITE_OFF]
+                amountXof:
+                  type: integer
+                  minimum: 1
+                  description: Montant imputé (≤ |écart|), omis = écart complet
+                note:
+                  type: string
+                  minLength: 5
+                  maxLength: 240
+      responses:
+        '200':
+          description: Dossier instruit et KPI recalculés
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Écart non expliqué ou déjà instruit
+  /cash/variance-cases/{id}/settle:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Caisse]
+      operationId: settleVarianceDeduction
+      summary: Marquer une retenue comme prélevée au règlement du livreur
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Retenue soldée
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Aucune retenue en attente sur ce dossier
   /cash/closings:
     get:
       tags: [Caisse]
@@ -777,7 +919,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: ['001', '002', '003', '004', '005', '006', '007', '008', '009', '010', '011']
+            enum: ['001', '002', '003', '004', '005', '006', '007', '008', '009', '010', '011', '012']
             default: '001'
       responses:
         '200':

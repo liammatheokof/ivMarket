@@ -13,6 +13,13 @@ import {
   syncCourierSuspension,
 } from '../lib/cashRegister.ts';
 import {
+  decideVarianceCase,
+  explainVarianceCase,
+  isVarianceOverdue,
+  settleVarianceDeduction,
+  varianceKpis,
+} from '../lib/cashVariance.ts';
+import {
   approveClosing,
   businessDateOf,
   cashClosingCsv,
@@ -683,3 +690,141 @@ cashRouter.get(
     res.send(csv);
   }
 );
+
+// ---------------------------------------------------------------------------
+// Écarts de caisse : constat, explication, décision (chantier C5)
+// ---------------------------------------------------------------------------
+
+/** Liste des dossiers d'écart + KPI (retards, retenues en attente, taux). */
+cashRouter.get(
+  '/cash/variance-cases',
+  requireAnyPermission(['finance', 'logistics']),
+  (req, res) => {
+    const state = loadState();
+    const now = new Date().toISOString();
+    const status = typeof req.query.status === 'string' ? req.query.status : null;
+    const courierId = typeof req.query.courierId === 'string' ? req.query.courierId : null;
+
+    const cases = [...(state.varianceCases || [])]
+      .filter((c) => (status ? c.status === status : true))
+      .filter((c) => (courierId ? c.courierId === courierId : true))
+      .sort((a, b) => new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime())
+      .map((c) => ({
+        ...c,
+        overdue: isVarianceOverdue(c, now),
+        daysLeft: Math.ceil((Date.parse(c.dueAt) - Date.parse(now)) / 86_400_000),
+      }));
+
+    res.json({ count: cases.length, kpis: varianceKpis(state, now), cases });
+  }
+);
+
+/** Explication de l'écart par le livreur (ou saisie par la caisse). */
+cashRouter.post('/cash/variance-cases/:id/explain', requirePermission('finance'), async (req, res) => {
+  const schema = z.object({ explanation: z.string().trim().min(10).max(400) });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Explication requise (min. 10 caractères).' });
+    return;
+  }
+  try {
+    const updated = await withTransaction((state) => {
+      const varianceCase = explainVarianceCase(state, req.params.id, {
+        explanation: parsed.data.explanation,
+        actor: req.auth!.displayName,
+        now: new Date().toISOString(),
+      });
+      pushAudit(
+        state,
+        'VARIANCE_EXPLAINED',
+        'VARIANCE_CASE',
+        varianceCase.id,
+        `Écart ${varianceCase.reference} expliqué : ${varianceCase.explanation}`,
+        'OPEN',
+        'EXPLAINED',
+        { name: req.auth!.displayName, role: req.auth!.effectiveRole }
+      );
+      return varianceCase;
+    });
+    res.json(updated);
+  } catch (err: unknown) {
+    const e = err as { status?: number; message?: string };
+    res.status(e.status || 500).json({ error: e.message || 'Erreur serveur' });
+  }
+});
+
+/** Décision : retenue, remboursement ou abandon (imputation comptable incluse). */
+cashRouter.post('/cash/variance-cases/:id/decide', requirePermission('finance'), async (req, res) => {
+  const schema = z.object({
+    decision: z.enum(['DEDUCTION', 'REFUND', 'WRITE_OFF']),
+    amountXof: z.coerce.number().int().positive().optional(),
+    note: z.string().trim().min(5).max(240),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res
+      .status(400)
+      .json({ error: 'Décision invalide : type, motif (min. 5 caractères) et montant éventuel requis.' });
+    return;
+  }
+  try {
+    const result = await withTransaction((state) => {
+      const varianceCase = decideVarianceCase(state, req.params.id, {
+        decision: parsed.data.decision,
+        amountXof: parsed.data.amountXof,
+        note: parsed.data.note,
+        actor: req.auth!.displayName,
+        now: new Date().toISOString(),
+      });
+      pushAudit(
+        state,
+        'VARIANCE_DECIDED',
+        'VARIANCE_CASE',
+        varianceCase.id,
+        `Écart ${varianceCase.reference} instruit — ${parsed.data.decision} de ${varianceCase.decisionXof} FCFA (${parsed.data.note}).`,
+        'EXPLAINED',
+        'RESOLVED',
+        { name: req.auth!.displayName, role: req.auth!.effectiveRole }
+      );
+      return { varianceCase, kpis: varianceKpis(state) };
+    });
+    res.json(result);
+  } catch (err: unknown) {
+    const e = err as { status?: number; message?: string };
+    res.status(e.status || 500).json({ error: e.message || 'Erreur serveur' });
+  }
+});
+
+/** Retenue prélevée : la créance sur le livreur est soldée au règlement. */
+cashRouter.post('/cash/variance-cases/:id/settle', requirePermission('finance'), async (req, res) => {
+  const schema = z.object({ note: z.string().trim().max(240).optional().default('') });
+  const parsed = schema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Prélèvement invalide.' });
+    return;
+  }
+  try {
+    const varianceCase = await withTransaction((state) => {
+      const updated = settleVarianceDeduction(state, req.params.id, {
+        actor: req.auth!.displayName,
+        now: new Date().toISOString(),
+        note: parsed.data.note,
+      });
+      pushAudit(
+        state,
+        'VARIANCE_DEDUCTION_SETTLED',
+        'VARIANCE_CASE',
+        updated.id,
+        `Retenue ${updated.reference} prélevée sur le règlement de ${updated.courierName} (${updated.decisionXof} FCFA).`,
+        null,
+        null,
+        { name: req.auth!.displayName, role: req.auth!.effectiveRole }
+      );
+      return updated;
+    });
+    res.json(varianceCase);
+  } catch (err: unknown) {
+    const e = err as { status?: number; message?: string };
+    res.status(e.status || 500).json({ error: e.message || 'Erreur serveur' });
+  }
+});

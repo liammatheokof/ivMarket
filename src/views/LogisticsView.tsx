@@ -102,6 +102,41 @@ export function LogisticsView({
       openCount: number;
     };
   } | null>(null);
+  const [varianceData, setVarianceData] = useState<{
+    kpis: {
+      total: number;
+      openCount: number;
+      explainedCount: number;
+      resolvedCount: number;
+      overdueCount: number;
+      varianceXof: number;
+      pendingDeductionsXof: number;
+      byCourier: Array<{ courierName: string; cases: number; varianceRatePct: number }>;
+    };
+    cases: Array<{
+      id: string;
+      reference: string;
+      courierName: string;
+      businessDate: string;
+      amountXof: number;
+      status: 'OPEN' | 'EXPLAINED' | 'RESOLVED';
+      explanation: string;
+      decision: 'DEDUCTION' | 'REFUND' | 'WRITE_OFF' | null;
+      decisionXof: number;
+      dueAt: string;
+      overdue: boolean;
+      daysLeft: number;
+      deductionPending: boolean;
+    }>;
+  } | null>(null);
+  const [explainTarget, setExplainTarget] = useState<{ id: string; reference: string } | null>(null);
+  const [explainText, setExplainText] = useState('');
+  const [decideTarget, setDecideTarget] = useState<{ id: string; reference: string; amountXof: number } | null>(null);
+  const [decideForm, setDecideForm] = useState<{ decision: 'DEDUCTION' | 'REFUND' | 'WRITE_OFF'; amountXof: string; note: string }>({
+    decision: 'DEDUCTION',
+    amountXof: '',
+    note: '',
+  });
   const [suspendTarget, setSuspendTarget] = useState<{ id: string; name: string } | null>(null);
   const [suspendReason, setSuspendReason] = useState('');
   const [closeOpen, setCloseOpen] = useState(false);
@@ -190,6 +225,81 @@ export function LogisticsView({
       });
       notify('success', 'Ajustement de caisse enregistré.');
       setAdjustOpen(false);
+      onRefresh();
+    } catch (err) {
+      notify('error', (err as Error).message);
+    }
+  };
+
+  const loadVariances = async () => {
+    try {
+      const result = await api.varianceCases();
+      setVarianceData({ kpis: result.kpis, cases: result.cases });
+    } catch (err) {
+      notify('error', (err as Error).message);
+    }
+  };
+
+  useEffect(() => {
+    void loadVariances();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
+  const openExplain = (varianceCase: { id: string; reference: string; explanation: string }) => {
+    setExplainTarget({ id: varianceCase.id, reference: varianceCase.reference });
+    setExplainText(varianceCase.explanation);
+  };
+
+  const openDecide = (varianceCase: { id: string; reference: string; amountXof: number }) => {
+    setDecideTarget({
+      id: varianceCase.id,
+      reference: varianceCase.reference,
+      amountXof: varianceCase.amountXof,
+    });
+    setDecideForm({ decision: 'DEDUCTION', amountXof: String(Math.abs(varianceCase.amountXof)), note: '' });
+  };
+
+  const handleExplainVariance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!explainTarget) return;
+    try {
+      await api.explainVarianceCase(explainTarget.id, explainText);
+      notify('success', `Écart ${explainTarget.reference} expliqué — prêt à être arbitré.`);
+      setExplainTarget(null);
+      setExplainText('');
+      await loadVariances();
+      onRefresh();
+    } catch (err) {
+      notify('error', (err as Error).message);
+    }
+  };
+
+  const handleDecideVariance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!decideTarget) return;
+    try {
+      const result = await api.decideVarianceCase(decideTarget.id, {
+        decision: decideForm.decision,
+        amountXof: decideForm.amountXof ? Number(decideForm.amountXof) : undefined,
+        note: decideForm.note,
+      });
+      notify(
+        'success',
+        `Écart ${result.varianceCase.reference} instruit (${formatXOF(result.varianceCase.decisionXof)}).`
+      );
+      setDecideTarget(null);
+      await loadVariances();
+      onRefresh();
+    } catch (err) {
+      notify('error', (err as Error).message);
+    }
+  };
+
+  const handleSettleDeduction = async (id: string, reference: string) => {
+    try {
+      await api.settleVarianceDeduction(id, 'Prélevée sur le règlement');
+      notify('success', `Retenue ${reference} prélevée.`);
+      await loadVariances();
       onRefresh();
     } catch (err) {
       notify('error', (err as Error).message);
@@ -1567,6 +1677,162 @@ export function LogisticsView({
         </div>
       )}
 
+      {/* ÉCARTS DE CAISSE (C5) */}
+      {subTab === 'CASH' && varianceData && (
+        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className="px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">Écarts de caisse</h3>
+              <p className="text-xs text-slate-500">
+                Constat → explication du livreur → décision (retenue, remboursement, abandon). Échéance 7 jours.
+              </p>
+            </div>
+            <div className="flex items-center gap-3 text-[11px]">
+              <span className="text-slate-500">
+                Taux d’écart{' '}
+                <strong className="font-mono text-slate-900">
+                  {(
+                    (varianceData.kpis.varianceXof /
+                      Math.max(1, cashRegister?.totals.remittedXof ?? 1)) *
+                    100
+                  ).toFixed(2)}
+                  %
+                </strong>
+              </span>
+              <span className="text-slate-500">
+                À instruire <strong className="font-mono text-slate-900">{varianceData.kpis.openCount + varianceData.kpis.explainedCount}</strong>
+              </span>
+              <span className={varianceData.kpis.overdueCount > 0 ? 'text-red-700 font-semibold' : 'text-slate-500'}>
+                En retard <strong className="font-mono">{varianceData.kpis.overdueCount}</strong>
+              </span>
+              <span className="text-slate-500">
+                Retenues en attente{' '}
+                <strong className="font-mono text-teal-700">{formatXOF(varianceData.kpis.pendingDeductionsXof)}</strong>
+              </span>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 font-medium">
+                  <th className="text-left px-5 py-2.5">Dossier</th>
+                  <th className="text-left px-4 py-2.5">Livreur</th>
+                  <th className="text-right px-4 py-2.5">Écart</th>
+                  <th className="text-left px-4 py-2.5">État / échéance</th>
+                  <th className="text-left px-4 py-2.5">Décision</th>
+                  <th className="text-right px-5 py-2.5">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {varianceData.cases.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-5 py-6 text-center text-xs text-slate-500">
+                      Aucun écart constaté — les clôtures de caisse sont équilibrées.
+                    </td>
+                  </tr>
+                ) : (
+                  varianceData.cases.map((varianceCase) => (
+                    <tr key={varianceCase.id} className="hover:bg-slate-50">
+                      <td className="px-5 py-2.5 font-mono text-xs">
+                        {varianceCase.reference}
+                        <p className="text-[10px] text-slate-400">{varianceCase.businessDate}</p>
+                      </td>
+                      <td className="px-4 py-2.5 text-xs text-slate-900">{varianceCase.courierName}</td>
+                      <td
+                        className={`px-4 py-2.5 text-right font-mono text-xs font-semibold ${
+                          varianceCase.amountXof < 0 ? 'text-red-700' : 'text-amber-700'
+                        }`}
+                      >
+                        {formatXOF(varianceCase.amountXof)}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <span
+                          className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                            varianceCase.status === 'RESOLVED'
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : varianceCase.status === 'EXPLAINED'
+                                ? 'bg-sky-50 text-sky-700'
+                                : 'bg-amber-50 text-amber-800'
+                          }`}
+                        >
+                          {varianceCase.status === 'RESOLVED'
+                            ? 'Instruit'
+                            : varianceCase.status === 'EXPLAINED'
+                              ? 'À arbitrer'
+                              : 'À expliquer'}
+                        </span>
+                        {varianceCase.status !== 'RESOLVED' && (
+                          <p className={`text-[10px] ${varianceCase.overdue ? 'text-red-700 font-semibold' : 'text-slate-500'}`}>
+                            {varianceCase.overdue
+                              ? `en retard (échéance ${new Date(varianceCase.dueAt).toLocaleDateString('fr-FR')})`
+                              : `${varianceCase.daysLeft} j restants`}
+                          </p>
+                        )}
+                        {varianceCase.explanation && (
+                          <p className="text-[10px] text-slate-500 max-w-[16rem] truncate" title={varianceCase.explanation}>
+                            {varianceCase.explanation}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-4 py-2.5 text-xs text-slate-700">
+                        {varianceCase.decision ? (
+                          <>
+                            <p className="font-medium">
+                              {varianceCase.decision === 'DEDUCTION'
+                                ? 'Retenue'
+                                : varianceCase.decision === 'REFUND'
+                                  ? 'Remboursement'
+                                  : 'Abandon'}
+                            </p>
+                            <p className="font-mono text-[11px] text-slate-500">
+                              {formatXOF(varianceCase.decisionXof)}
+                              {varianceCase.deductionPending ? ' · à prélever' : ''}
+                            </p>
+                          </>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="px-5 py-2.5 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {varianceCase.status === 'OPEN' && (
+                            <button
+                              type="button"
+                              onClick={() => openExplain(varianceCase)}
+                              className="px-2.5 py-1 rounded-md bg-teal-700 text-white text-[11px] font-medium hover:bg-teal-800"
+                            >
+                              Expliquer
+                            </button>
+                          )}
+                          {varianceCase.status === 'EXPLAINED' && (
+                            <button
+                              type="button"
+                              onClick={() => openDecide(varianceCase)}
+                              className="px-2.5 py-1 rounded-md bg-amber-600 text-white text-[11px] font-medium hover:bg-amber-700"
+                            >
+                              Décider
+                            </button>
+                          )}
+                          {varianceCase.deductionPending && (
+                            <button
+                              type="button"
+                              onClick={() => void handleSettleDeduction(varianceCase.id, varianceCase.reference)}
+                              className="px-2.5 py-1 rounded-md border border-slate-300 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                            >
+                              Retenue prélevée
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {/* COÛTS PAR FOURNISSEUR & MÉTHODE DE PAIEMENT */}
       {subTab === 'COSTS' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -2086,6 +2352,121 @@ export function LogisticsView({
           </div>
         </form>
       </Modal>
+
+      <Modal
+        open={explainTarget !== null}
+        onClose={() => setExplainTarget(null)}
+        title={`Expliquer l’écart ${explainTarget?.reference ?? ''}`}
+      >
+        <form onSubmit={handleExplainVariance} className="space-y-4">
+          <p className="text-xs text-slate-600">
+            L’explication est obligatoire avant toute décision : elle documente ce qui s’est
+            réellement passé (client, remise de monnaie, perte, erreur de comptage…).
+          </p>
+          <label className="block text-xs font-medium text-slate-700">
+            Explication du livreur *
+            <textarea
+              required
+              rows={3}
+              minLength={10}
+              value={explainText}
+              onChange={(e) => setExplainText(e.target.value)}
+              placeholder="Ex. billet de 1 000 FCFA tombé de la sacoche entre Adjamé et le bureau."
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+            />
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setExplainTarget(null)}
+              className="px-4 py-2 rounded-md border border-slate-300 text-xs font-medium"
+            >
+              Annuler
+            </button>
+            <button type="submit" className="px-4 py-2 rounded-md bg-teal-700 text-white text-xs font-medium hover:bg-teal-800">
+              Enregistrer l’explication
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={decideTarget !== null}
+        onClose={() => setDecideTarget(null)}
+        title={`Décider de l’écart ${decideTarget?.reference ?? ''}`}
+      >
+        <form onSubmit={handleDecideVariance} className="space-y-4">
+          <div className="rounded-md bg-slate-50 border border-slate-200 px-3 py-2 text-xs">
+            Écart constaté :{' '}
+            <strong className="font-mono">{formatXOF(decideTarget?.amountXof ?? 0)}</strong>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {[
+              { id: 'DEDUCTION', label: 'Retenue' },
+              { id: 'REFUND', label: 'Remboursement' },
+              { id: 'WRITE_OFF', label: 'Abandon' },
+            ].map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() =>
+                  setDecideForm({
+                    ...decideForm,
+                    decision: option.id as 'DEDUCTION' | 'REFUND' | 'WRITE_OFF',
+                  })
+                }
+                className={`px-2 py-1.5 rounded-md text-[11px] font-medium border ${
+                  decideForm.decision === option.id
+                    ? 'bg-teal-700 text-white border-teal-700'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          {decideForm.decision === 'DEDUCTION' && (decideTarget?.amountXof ?? 0) > 0 && (
+            <p className="text-[11px] text-red-700">
+              Un excédent ne peut pas être retenu sur le livreur : choisissez « Remboursement » ou « Abandon ».
+            </p>
+          )}
+          <label className="block text-xs font-medium text-slate-700">
+            Montant imputé (FCFA)
+            <input
+              type="number"
+              min={1}
+              value={decideForm.amountXof}
+              onChange={(e) => setDecideForm({ ...decideForm, amountXof: e.target.value })}
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+            />
+          </label>
+          <label className="block text-xs font-medium text-slate-700">
+            Motif de la décision *
+            <textarea
+              required
+              rows={2}
+              minLength={5}
+              value={decideForm.note}
+              onChange={(e) => setDecideForm({ ...decideForm, note: e.target.value })}
+              placeholder="Ex. retenu sur la paie de fin de semaine, accord du livreur."
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+            />
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setDecideTarget(null)}
+              className="px-4 py-2 rounded-md border border-slate-300 text-xs font-medium"
+            >
+              Annuler
+            </button>
+            <button type="submit" className="px-4 py-2 rounded-md bg-amber-600 text-white text-xs font-medium hover:bg-amber-700">
+              Enregistrer la décision
+            </button>
+          </div>
+        </form>
+      </Modal>
+
     </div>
   );
 }

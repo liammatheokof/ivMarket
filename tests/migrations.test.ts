@@ -187,3 +187,30 @@ test('migration 011 — reçus numérotés, chaînés et immuables', () => {
   assert.match(sql, /RAISE EXCEPTION 'Un reçu ne peut pas être supprimé/);
   assert.match(sql, /CREATE POLICY receipts_no_delete ON public\.receipts[\s\S]*?USING \(false\)/);
 });
+
+test('migration 012 — dossiers d’écart de caisse (constat, décision, retenue)', () => {
+  const sql = getMigrationSql('012');
+  assert.ok(sql.length > 1000, 'Expected migration 012 SQL content to be populated');
+
+  // Non destructif et rejouable
+  assert.doesNotMatch(sql, /\bDROP\s+TABLE\b/i);
+  assert.doesNotMatch(sql, /\bTRUNCATE\b/i);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.cash_variance_cases/);
+  assert.match(sql, /CREATE UNIQUE INDEX IF NOT EXISTS uq_variance_cases_closing/);
+
+  // Statuts et décisions contrôlés, décision bornée par l'écart
+  assert.match(sql, /CHECK \(status IN \('OPEN', 'EXPLAINED', 'RESOLVED'\)\)/);
+  assert.match(sql, /CHECK \(decision IS NULL OR decision IN \('DEDUCTION', 'REFUND', 'WRITE_OFF'\)\)/);
+  assert.match(sql, /ADD CONSTRAINT variance_cases_decision_amount_check[\s\S]*?CHECK \(decision_xof <= abs\(amount_xof\)\)/);
+
+  // Pas d'état fantôme : instruit ⇒ décision + auteur, expliqué ⇒ explication ≥ 10
+  assert.match(sql, /ADD CONSTRAINT variance_cases_resolved_check/);
+  assert.match(sql, /ADD CONSTRAINT variance_cases_explained_check/);
+  assert.match(sql, /CHECK \(NOT \(amount_xof > 0 AND decision = 'DEDUCTION'\)\)/);
+
+  // KPI par livreur (taux rapporté aux remises) et RLS
+  assert.match(sql, /CREATE OR REPLACE VIEW public\.courier_variance_kpis/);
+  assert.match(sql, /variance_rate_pct/);
+  assert.match(sql, /ALTER TABLE public\.cash_variance_cases ENABLE ROW LEVEL SECURITY;/);
+  assert.match(sql, /CREATE POLICY variance_cases_write_finance/);
+});

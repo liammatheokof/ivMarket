@@ -70,6 +70,7 @@ const EXPECTED_TABLES = [
   "cash_closings",
   "bank_deposits",
   "receipts",
+  "cash_variance_cases",
   "supplier_settlements",
   "expenses",
   "financial_ledger",
@@ -92,10 +93,12 @@ export function getSupabaseClient(): SupabaseClient | null {
 
 export function getMigrationSql(
   file:
-    | "001" | "002" | "003" | "004" | "005" | "006" | "007" | "008" | "009" | "010" | "011" = "001",
+    | "001" | "002" | "003" | "004" | "005" | "006" | "007" | "008" | "009" | "010" | "011" | "012" = "001",
 ): string {
   const filename =
-    file === "011"
+    file === "012"
+      ? "012_cash_variance_cases.sql"
+      : file === "011"
       ? "011_receipts.sql"
       : file === "010"
       ? "010_courier_cash_safeguards.sql"
@@ -642,6 +645,36 @@ function buildSyncSteps(state: DatabaseState): SyncStep[] {
       })),
     },
     {
+      key: "varianceCases",
+      table: "cash_variance_cases",
+      rows: (state.varianceCases || []).map((v) => ({
+        id: v.id,
+        reference: v.reference,
+        courier_id: v.courierId,
+        courier_name: v.courierName,
+        closing_id: v.closingId,
+        closing_reference: v.closingReference,
+        movement_id: v.movementId,
+        business_date: v.businessDate,
+        amount_xof: v.amountXof,
+        status: v.status,
+        detected_by: v.detectedBy,
+        detected_at: v.detectedAt,
+        due_at: v.dueAt,
+        explanation: v.explanation,
+        explained_by: v.explainedBy,
+        explained_at: v.explainedAt,
+        decision: v.decision,
+        decision_xof: v.decisionXof,
+        decided_by: v.decidedBy,
+        decided_at: v.decidedAt,
+        decision_note: v.decisionNote,
+        ledger_reference: v.ledgerReference,
+        deduction_pending: v.deductionPending,
+        deduction_settled_at: v.deductionSettledAt,
+      })),
+    },
+    {
       key: "receipts",
       table: "receipts",
       rows: (state.receipts || []).map((r) => ({
@@ -811,6 +844,8 @@ export async function syncStateToSupabase(
       const hint =
         step.table === "cash_movements"
           ? " Appliquez la migration 008 (supabase/migrations/008_courier_cash_register.sql)."
+          : step.table === "cash_variance_cases"
+            ? " Appliquez la migration 012 (supabase/migrations/012_cash_variance_cases.sql)."
           : step.table === "receipts"
             ? " Appliquez la migration 011 (supabase/migrations/011_receipts.sql)."
           : step.table === "cash_closings" || step.table === "bank_deposits"
@@ -881,6 +916,7 @@ export async function loadStateFromSupabase(): Promise<DatabaseState | null> {
     closingRes,
     depositRes,
     receiptRes,
+    varianceRes,
     settRes,
     expRes,
     ledRes,
@@ -926,6 +962,11 @@ export async function loadStateFromSupabase(): Promise<DatabaseState | null> {
       .from("receipts")
       .select("*")
       .order("sequence", { ascending: true })
+      .then((r) => (r.error ? { data: [], error: r.error } : r)),
+    sb
+      .from("cash_variance_cases")
+      .select("*")
+      .order("detected_at", { ascending: false })
       .then((r) => (r.error ? { data: [], error: r.error } : r)),
     sb
       .from("supplier_settlements")
@@ -1159,6 +1200,32 @@ export async function loadStateFromSupabase(): Promise<DatabaseState | null> {
       note: c.note || "",
       lockedAt: c.locked_at ?? null,
       createdAt: c.created_at,
+    })),
+    varianceCases: (varianceRes.data || []).map((v) => ({
+      id: v.id,
+      reference: v.reference,
+      courierId: v.courier_id,
+      courierName: v.courier_name,
+      closingId: v.closing_id ?? null,
+      closingReference: v.closing_reference ?? null,
+      movementId: v.movement_id ?? null,
+      businessDate: String(v.business_date).slice(0, 10),
+      amountXof: v.amount_xof,
+      status: v.status,
+      detectedBy: v.detected_by,
+      detectedAt: v.detected_at,
+      dueAt: v.due_at,
+      explanation: v.explanation || "",
+      explainedBy: v.explained_by ?? null,
+      explainedAt: v.explained_at ?? null,
+      decision: v.decision ?? null,
+      decisionXof: v.decision_xof ?? 0,
+      decidedBy: v.decided_by ?? null,
+      decidedAt: v.decided_at ?? null,
+      decisionNote: v.decision_note || "",
+      ledgerReference: v.ledger_reference ?? null,
+      deductionPending: Boolean(v.deduction_pending),
+      deductionSettledAt: v.deduction_settled_at ?? null,
     })),
     receipts: (receiptRes.data || []).map((r) => ({
       id: r.id,

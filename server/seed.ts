@@ -1336,6 +1336,7 @@ export function createSeedState(): DatabaseState {
     cashClosings: [],
     bankDeposits: [],
   receipts: [],
+  varianceCases: [],
     settlements: [
       {
         id: 'sett-01',
