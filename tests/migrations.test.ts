@@ -53,3 +53,26 @@ test('migration 006 is loadable, non-destructive, and enforces critical RLS/secu
     assert.match(sql, new RegExp(`ALTER TABLE public\\.${tbl} ENABLE ROW LEVEL SECURITY;`));
   }
 });
+
+test('migration 007 — bascule du domaine caisse (collector_name → received_by + courier_id)', () => {
+  const sql = getMigrationSql('007');
+  assert.ok(sql.length > 400, 'Expected migration 007 SQL content to be populated');
+
+  // Non destructive
+  assert.doesNotMatch(sql, /\bDROP\s+TABLE\b/i);
+  assert.doesNotMatch(sql, /\bTRUNCATE\b/i);
+  assert.doesNotMatch(sql, /\bDELETE\s+FROM\b/i);
+
+  // Renommage gardé par un test d'existence (idempotent)
+  assert.match(sql, /information_schema\.columns[\s\S]*?column_name = 'collector_name'/);
+  assert.match(sql, /RENAME COLUMN collector_name TO received_by/);
+
+  // Nouvelle colonne livreur + rattachement historique + index
+  assert.match(sql, /ADD COLUMN IF NOT EXISTS courier_id TEXT REFERENCES public\.couriers\(id\) ON DELETE SET NULL/);
+  assert.match(sql, /SET courier_id = c\.id[\s\S]*?FROM public\.couriers c/);
+  assert.match(sql, /idx_payments_courier_id/);
+
+  // Les libellés génériques ne doivent pas devenir des encaisseurs
+  assert.match(sql, /lower\(btrim\(collector_name\)\) IN \('', 'à assigner', 'non assigné', 'non assigne'\)/);
+  assert.match(sql, /ALTER COLUMN received_by DROP NOT NULL/);
+});

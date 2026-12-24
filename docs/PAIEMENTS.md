@@ -30,7 +30,9 @@ Conséquence opérationnelle : le risque principal n'est pas la fraude au paieme
 
 | Couche | Règle | Où |
 |---|---|---|
-| Modèle | `PaymentMethod = 'COD'` | `shared/types.ts` |
+| Modèle | `CashCollection` (ex-`PaymentRecord`), `PaymentMethod = 'COD'` | `shared/types.ts` |
+| Migration de données | `migrateCashCollections()` (collectorName → receivedBy + courierId) | `server/store.ts` |
+| Migration SQL | `007_cash_collections_domain.sql` | `supabase/migrations/` |
 | Lecture historique | `PaymentMethodCode = PaymentMethod \| LegacyPaymentMethod` | `shared/types.ts` |
 | Moyens actifs | `ACTIVE_PAYMENT_METHODS = ['COD']`, `isActivePaymentMethod()` | `shared/types.ts` |
 | Normalisation | réglages et fournisseurs forcés en cash au chargement | `server/store.ts` (`enforceCashOnlyPolicy`) |
@@ -43,6 +45,32 @@ Conséquence opérationnelle : le risque principal n'est pas la fraude au paieme
 
 Les états existants (`data/store.json`, lignes Supabase) sont normalisés à chaque chargement :
 `settings.enabledPaymentMethods = ['COD']`, `mobileMoneyFeePct` supprimé, `supplier.paymentMethods = ['COD']`.
+
+---
+
+## 2-bis. Vocabulaire du domaine : `CashCollection` (C0-bis)
+
+Le type `PaymentRecord` est renommé **`CashCollection`** : la plateforme ne gère pas des
+« paiements » (concept de passerelle) mais des **encaissements en caisse**.
+
+| Avant | Après | Sens |
+|---|---|---|
+| `PaymentRecord` | **`CashCollection`** | Encaissement en espèces d'une commande |
+| `collectorName: string` (texte libre : « À assigner », « Wave CI », un nom…) | **`courierId: string \| null`** | Livreur en charge de l'encaissement (clé vers `couriers`) |
+| idem | **`receivedBy: string \| null`** | Personne ayant physiquement reçu les espèces (livreur ou caissier) ; `null` = rien encaissé |
+| `POST /payments/:id/collect` body `collectorName` | **`receivedBy`** (+ `courierId` optionnel) | `collectorName` reste accepté en alias déprécié pour les clients existants |
+
+**Migration des données existantes** (`migrateCashCollections`, `server/store.ts`) :
+appliquée à chaque chargement d'état (JSON local ou Supabase), de façon idempotente :
+`collectorName` → `receivedBy` (les libellés « À assigner »/« Non assigné »/vide deviennent
+`null`), puis `courierId` déduit par correspondance exacte avec le nom d'un livreur.
+
+**Migration SQL** : `supabase/migrations/007_cash_collections_domain.sql`
+(`collector_name` → `received_by`, ajout de `courier_id`, rattachement historique, index).
+Non destructive et rejouable.
+
+Interface : la colonne « Encaisseur » devient « Reçu par », la modale d'encaissement propose
+le **livreur en charge** (optionnel) en plus du nom de la personne ayant reçu les espèces.
 
 ---
 

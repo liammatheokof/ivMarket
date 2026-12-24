@@ -13,14 +13,25 @@ financeRouter.use(financeExtrasRouter);
 financeRouter.post('/payments/:id/collect', requirePermission('finance'), async (req, res) => {
   const schema = z.object({
     collectedAmountXof: z.coerce.number().int().min(0),
-    collectorName: z.string().min(2).max(120),
+    /** Personne ayant physiquement reçu les espèces. */
+    receivedBy: z.string().trim().max(120).optional().default(''),
+    /** Livreur en charge de l'encaissement (optionnel : remise au bureau). */
+    courierId: z.string().trim().max(60).nullable().optional().default(null),
     reference: z.string().min(2).max(80),
     markRemitted: z.boolean().optional().default(true),
     note: z.string().max(240).optional().default(''),
+    /** @deprecated Ancien nom du champ — accepté temporairement pour les clients existants. */
+    collectorName: z.string().trim().max(120).optional(),
+  }).transform((value) => ({
+    ...value,
+    receivedBy: value.receivedBy || (value.collectorName || '').trim(),
+  })).refine((value) => value.receivedBy.length >= 2, {
+    message: 'Nom de la personne ayant reçu les espèces requis.',
+    path: ['receivedBy'],
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: 'Saisie encaissement invalide.' });
+    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Saisie encaissement invalide.' });
     return;
   }
   try {
@@ -42,9 +53,16 @@ financeRouter.post('/payments/:id/collect', requirePermission('finance'), async 
       const newAmount = Math.round(parsed.data.collectedAmountXof);
       const delta = newAmount - pay.collectedAmountXof;
 
+      if (parsed.data.courierId) {
+        const courier = state.couriers.find((c) => c.id === parsed.data.courierId);
+        if (!courier) {
+          throw Object.assign(new Error('Livreur inconnu pour cet encaissement.'), { status: 400 });
+        }
+        pay.courierId = courier.id;
+      }
       pay.collectedAmountXof = newAmount;
       pay.varianceXof = newAmount - pay.expectedAmountXof;
-      pay.collectorName = parsed.data.collectorName.trim();
+      pay.receivedBy = parsed.data.receivedBy;
       pay.reference = parsed.data.reference.trim();
       pay.collectedAt = pay.collectedAt || now;
       pay.verifiedBy = req.auth!.displayName;
@@ -68,7 +86,7 @@ financeRouter.post('/payments/:id/collect', requirePermission('finance'), async 
           reference: pay.reference,
           orderId: pay.orderId,
           supplierId: null,
-          description: `Encaissement ${pay.method} — ${pay.orderReference} (${pay.collectorName})`,
+          description: `Encaissement ${pay.method} — ${pay.orderReference} (reçu par ${pay.receivedBy || 'non renseigné'})`,
           actor: req.auth!.displayName,
           createdAt: now,
         });

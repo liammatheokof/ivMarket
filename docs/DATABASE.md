@@ -18,10 +18,12 @@
 | 003 | `003_catalog_brands_variants_atomic_rpc.sql` | brands, product_variants, bucket Storage `product-media`, 5 RPC atomiques |
 | 004 | `004_aftersales_refunds_reconciliation.sql` | refunds, reconciliations, colonnes SAV/preuves |
 | 005 | `005_portals_rls_isolation.sql` | `current_supplier_id()`/`current_courier_id()`, isolation stricte des portails |
+| 006 | `006_security_rls_hardening_and_missing_tables.sql` | Durcissement RLS, triggers append-only, tables manquantes (customers, reviews, newsletter, sessions révoquées…) |
+| 007 | `007_cash_collections_domain.sql` | Domaine caisse : `payments.collector_name` → `received_by`, ajout de `courier_id`, rattachement des livreurs, index de caisse |
 
-État vérifié le 23/12/2026 sur le projet `eMarketIvoire` (qrrphnqyiiuvebsostei) :
-25 tables, RLS active sur 25/25, 51 politiques, 0 politique permissive, 10 rôles,
-5 RPC atomiques, bucket `product-media`.
+État vérifié le 24/12/2026 sur le projet `eMarketIvoire` (qrrphnqyiiuvebsostei) :
+25 tables, RLS active sur 25/25, migrations **001 → 005 appliquées** (006 et 007 restant à
+appliquer), 0 ligne métier (base prête mais vide).
 
 ## Entités principales
 
@@ -30,7 +32,7 @@
 - **Catalogue** : categories, brands, products, product_variants, product_images, supplier_offers
 - **Stock** : inventory events (utilisateur, motif, quantités avant/après), alertes
 - **Commandes** : orders, order_items, supplier_suborders (+ historique, preuves, retours, litiges)
-- **Paiements** : payment_records, refunds, reconciliations
+- **Caisse** : `payments` (encaissements espèces — entité `CashCollection` : `received_by`, `courier_id`, `variance_xof`), refunds, reconciliations
 - **Finance** : supplier_settlements, expenses, financial_ledger_entries
 - **Logistique** : delivery_zones, couriers
 - **Communication** : communications (WhatsApp assisté, journalisé)

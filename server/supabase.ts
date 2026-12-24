@@ -87,10 +87,12 @@ export function getSupabaseClient(): SupabaseClient | null {
 }
 
 export function getMigrationSql(
-  file: "001" | "002" | "003" | "004" | "005" | "006" = "001",
+  file: "001" | "002" | "003" | "004" | "005" | "006" | "007" = "001",
 ): string {
   const filename =
-    file === "006"
+    file === "007"
+      ? "007_cash_collections_domain.sql"
+      : file === "006"
       ? "006_security_rls_hardening_and_missing_tables.sql"
       : file === "005"
         ? "005_portals_rls_isolation.sql"
@@ -562,7 +564,7 @@ function buildSyncSteps(state: DatabaseState): SyncStep[] {
         collected_amount_xof: p.collectedAmountXof,
         payment_fee_xof: p.paymentFeeXof,
         variance_xof: p.varianceXof,
-        collector_name: p.collectorName,
+        received_by: p.receivedBy,
         courier_id: p.courierId,
         reference: p.reference,
         status: p.status,
@@ -983,8 +985,8 @@ export async function loadStateFromSupabase(): Promise<DatabaseState | null> {
       collectedAmountXof: p.collected_amount_xof,
       paymentFeeXof: p.payment_fee_xof,
       varianceXof: p.variance_xof,
-      collectorName: p.collector_name,
-      courierId: p.courier_id,
+      receivedBy: p.received_by ?? null,
+      courierId: p.courier_id ?? null,
       reference: p.reference,
       status: p.status,
       collectedAt: p.collected_at,

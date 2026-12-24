@@ -20,7 +20,7 @@ Scripts disponibles :
 | `npm run build` | Build de production Vite dans `dist/` |
 | `npm start` | Sert le build de production (`NODE_ENV=production` exigé, voir `.env.example`) |
 | `npm run lint` | Vérification TypeScript (`tsc --noEmit`, `strict: true`) |
-| `npm test` | Tests métier + cash only + drift OpenAPI (48 tests) |
+| `npm test` | Tests métier + cash only + caisse + drift OpenAPI (52 tests) |
 | `npm run preview` | Prévisualisation du build |
 
 ## Surfaces applicatives
@@ -57,7 +57,7 @@ En production, le serveur **refuse de démarrer** sans secrets de session
 ## Base de données
 
 Double mode : stockage JSON local (développement/démo) ou Supabase PostgreSQL
-(source de vérité cible). Migrations `supabase/migrations/001 → 006` à appliquer
+(source de vérité cible). Migrations `supabase/migrations/001 → 007` à appliquer
 dans l'ordre ; état de santé sur `GET /api/v1/health` (`supabaseActive: true`).
 
 ## Tests
@@ -66,8 +66,8 @@ dans l'ordre ; état de santé sur `GET /api/v1/health` (`supabaseActive: true`)
 npm test
 ```
 
-48 tests : 7 scénarios métier de bout en bout (attribution, sous-commandes, COD, RBAC, SAV),
-7 tests **cash only** (verrouillage de la décision espèces : modèle, seed, normalisation,
-checkout, routes archivées), 8 tests spreadsheet, 6 tests HTTP, 4 tests preuves de livraison,
+52 tests : 7 scénarios métier de bout en bout (attribution, sous-commandes, COD, RBAC, SAV),
+10 tests **cash only** (verrouillage de la décision espèces : modèle, seed, normalisation,
+checkout, routes archivées, migration `CashCollection`), 8 tests spreadsheet, 6 tests HTTP, 4 tests preuves de livraison,
 3 tests E2E boutique, 3 tests OpenAPI (anti-dérive), 3 tests d'authentification, 6 tests
-paiements historiques (Sandbox en mode `PAYMENTS_LEGACY`) et 1 test de migrations.
+paiements historiques (Sandbox en mode `PAYMENTS_LEGACY`) et 2 tests de migrations.

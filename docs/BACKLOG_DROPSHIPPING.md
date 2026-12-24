@@ -69,7 +69,7 @@ devenir un **système de caisse** avant d'être une boutique.
 | Montant remis par le client / rendu de monnaie saisis | ✅ | `cashTenderedXof`, `changeDueXof` (checkout) |
 | Saisie de l'encaissement | ⚠️ **manuelle, par la finance** | `POST /payments/:id/collect` (`finance.ts:13`) |
 | Encaissement déclenché par la livraison | ❌ | Le livreur valide code + preuve (`portals.ts:573`) mais **ne déclare pas le cash** |
-| Caisse par livreur (solde, plafond, mouvements) | ❌ | Aucune entité ; `collectorName` est un simple texte |
+| Caisse par livreur (solde, plafond, mouvements) | ❌ | Aucune entité de caisse ; `CashCollection` porte désormais `courierId` + `receivedBy`, mais pas encore de solde ni de plafond (C1) |
 | Remise / clôture de caisse (Z, bordereau, banque) | ❌ | `remittedAt` posé par défaut (`markRemitted: true`, `finance.ts:20`) |
 | Écart de caisse, manquant, retenue | ⚠️ partiel | `varianceXof` existe (`shared/types.ts:381`) mais aucun workflow |
 | Reçu client / preuve d'encaissement | ❌ | 0 occurrence d'`invoice` ; preuve = photo de livraison |
@@ -113,9 +113,19 @@ de reconstruire.
 - **Critères :** le checkout ne propose qu'« Espèces à la livraison » ; aucun écran ne mentionne Wave/Orange/MTN/Moov ; `npm test` passe ; aucune régression sur les commandes historiques.
 - **Pourquoi c'est prioritaire :** chaque écran qui propose un paiement impossible est une perte de conversion et une source de confusion pour les opérateurs.
 
-#### **C0-bis · Renommer et clarifier le domaine** — 1 j
-- `PaymentRecord` → **`CashCollection`** (concept métier réel), `collectorName` → `courierId` + `receivedBy`.
-- Libellés FR cohérents : « Encaissé », « Remis », « Clôturé », « Écart ».
+#### **C0-bis · Renommer et clarifier le domaine** — ✅ **FAIT le 24/12/2026**
+
+> **Implémenté** (voir `docs/PAIEMENTS.md` §2-bis) :
+> `PaymentRecord` → **`CashCollection`** ; `collectorName` → **`courierId`** (livreur en charge)
+> + **`receivedBy`** (qui a physiquement reçu les espèces, `null` = rien encaissé) ;
+> migration de données idempotente au chargement (`migrateCashCollections`) ;
+> migration SQL `007_cash_collections_domain.sql` (`collector_name` → `received_by`,
+> ajout `courier_id`, rattachement historique, index) ;
+> endpoint `POST /payments/:id/collect` en `receivedBy` + `courierId` (alias déprécié accepté) ;
+> interface Finance : colonne « Reçu par », sélection du livreur dans la modale ;
+> **3 tests dédiés** en plus des 7 tests cash only.
+>
+> Libellés FR alignés : « Reçu par », « Non encaissé », « Espèces à la livraison ».
 
 ---
 
@@ -129,7 +139,7 @@ de reconstruire.
   - solde recalculé par somme des mouvements (jamais éditable à la main) ;
   - **plafond de cash transporté** : au-delà, la plateforme bloque l'assignation de nouvelles courses jusqu'à remise ;
   - vue back-office « Caisses » : par livreur, solde, ancienneté du plus vieux cash, plafond, alerte.
-- **Réutiliser :** `PaymentRecord` (`collectorName`, `varianceXof`), `engine.ts` (KPI COD déjà calculés l. 484).
+- **Réutiliser :** `CashCollection` (`courierId`, `receivedBy`, `varianceXof`), `engine.ts` (KPI COD déjà calculés l. 484).
 - **Critères :** solde livreur = Σ mouvements (test) ; un livreur au plafond ne peut plus être assigné ; l'ancienneté du cash est visible et alertée > 24 h.
 
 #### **C2 · Encaissement intégré à la livraison (une seule action)** — 3–4 j
@@ -272,7 +282,7 @@ de reconstruire.
 ## 6. Quick wins (< 1 jour, cette semaine)
 
 1. **Rendre impossible la livraison sans déclaration de cash** (formulaire obligatoire) — 2 h.
-2. **Aligner la saisie finance** sur le livreur : pré-remplir `collectorName` avec le livreur assigné.
+2. ~~Aligner la saisie finance sur le livreur~~ : **fait** en C0-bis (`courierId` + `receivedBy`).
 3. **Bandeau « cash en main »** par livreur dans le dashboard (données déjà là).
 4. **Bloquer la double remise** (`REMITTED` déjà protégé côté finance — étendre à toute la caisse).
 5. **Ne plus proposer Mobile Money au checkout** : un seul choix, aucun utilisateur perdu.

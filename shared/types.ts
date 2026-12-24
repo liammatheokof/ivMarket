@@ -387,7 +387,13 @@ export const DELIVERY_FAILURE_REASON_LABELS: Record<DeliveryFailureReason, strin
   OTHER: 'Autre motif',
 };
 
-export interface PaymentRecord {
+/**
+ * Encaissement en espèces d'une commande (anciennement `PaymentRecord`).
+ *
+ * Vocabulaire « caisse » et non « passerelle » : la plateforme n'encaisse qu'en
+ * espèces, le livreur détient la trésorerie jusqu'à la remise. Voir docs/PAIEMENTS.md.
+ */
+export interface CashCollection {
   id: string;
   orderId: string;
   orderReference: string;
@@ -396,8 +402,16 @@ export interface PaymentRecord {
   collectedAmountXof: number;
   paymentFeeXof: number;
   varianceXof: number;
-  collectorName: string;
+  /**
+   * Livreur en charge de l'encaissement (null si remise directe au bureau).
+   * Base de la future caisse livreur (chantier C1).
+   */
   courierId: string | null;
+  /**
+   * Personne ayant physiquement reçu les espèces (livreur ou caissier).
+   * `null` tant que rien n'a été encaissé.
+   */
+  receivedBy: string | null;
   reference: string;
   status: 'PENDING' | 'PARTIAL' | 'COLLECTED' | 'REMITTED' | 'REFUNDED';
   collectedAt: string | null;
@@ -1139,7 +1153,7 @@ export interface DatabaseState {
   couriers: Courier[];
   orders: Order[];
   subOrders: SupplierSubOrder[];
-  payments: PaymentRecord[];
+  payments: CashCollection[];
   settlements: SupplierSettlement[];
   expenses: ExpenseRecord[];
   refunds?: RefundRecord[];

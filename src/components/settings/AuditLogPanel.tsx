@@ -108,7 +108,7 @@ export function AuditLogPanel({
           severity: Math.abs(p.varianceXof) >= 2000 ? 'CRITICAL' : 'WARNING',
           category: 'Écart encaissement',
           title: `Différence de ${formatXOF(p.varianceXof)} sur ${p.orderReference}`,
-          detail: `Attendu ${formatXOF(p.expectedAmountXof)} · Encaissé ${formatXOF(p.collectedAmountXof)} (${p.collectorName})`,
+          detail: `Attendu ${formatXOF(p.expectedAmountXof)} · Encaissé ${formatXOF(p.collectedAmountXof)} (${p.receivedBy ?? 'non encaissé'})`,
           reference: p.orderReference,
         });
       }

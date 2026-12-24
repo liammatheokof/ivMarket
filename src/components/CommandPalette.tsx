@@ -130,7 +130,7 @@ export function CommandPalette({
       }
 
       for (const pay of data.payments) {
-        const hay = `${pay.reference} ${pay.orderReference} ${pay.collectorName} ${pay.method}`.toLowerCase();
+        const hay = `${pay.reference} ${pay.orderReference} ${pay.receivedBy ?? ''} ${pay.method}`.toLowerCase();
         if (hay.includes(q)) {
           results.push({
             id: `pay-${pay.id}`,

@@ -64,6 +64,9 @@ Aucun Mobile Money, aucune carte, aucun agrégateur, aucun prépaiement
 - L'encaissement est un acte du livreur à la livraison (code à 4 chiffres +
   reçu) ; la maîtrise du cash (caisse livreur, remise, clôture Z, écarts)
   constitue le cœur du domaine trésorerie (chantiers C1 à C5).
+- L'entité `CashCollection` (ex-`PaymentRecord`) porte `courierId` (livreur en
+  charge) et `receivedBy` (qui a physiquement reçu les espèces), prérequis de la
+  caisse livreur. Migration SQL : `007_cash_collections_domain.sql`.
 
 ## Décisions clés
 

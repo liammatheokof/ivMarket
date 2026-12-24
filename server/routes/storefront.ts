@@ -1047,8 +1047,8 @@ storefrontRouter.post('/orders', async (req, res) => {
         collectedAmountXof: 0,
         paymentFeeXof: Math.round((totalCustomerXof * paymentFeePct) / 100),
         varianceXof: -totalCustomerXof,
-        collectorName: order.paymentMethod === 'COD' ? 'À assigner' : `Mobile Money (${order.paymentMethod})`,
         courierId: null,
+        receivedBy: null, // renseigné par le livreur/caissier au moment de l'encaissement
         reference: `${order.paymentMethod}-${orderNum}`,
         status: 'PENDING' as const,
         collectedAt: null,

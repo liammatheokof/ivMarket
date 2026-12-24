@@ -5,7 +5,7 @@ import {
   hasPermission,
   ROLE_PERMISSIONS,
   type Order,
-  type PaymentRecord,
+  type CashCollection,
   type RoleCode,
   type SupplierSubOrder,
 } from '../shared/types.ts';
@@ -354,7 +354,7 @@ test('Scénario 5 — COD : encaissement, frais, solde fournisseur et verrou ant
   });
   state.subOrders.push(sub);
 
-  const payment: PaymentRecord = {
+  const payment: CashCollection = {
     id: 'pay-cod-1',
     orderId,
     orderReference: 'CMD-COD-TEST',
@@ -363,8 +363,8 @@ test('Scénario 5 — COD : encaissement, frais, solde fournisseur et verrou ant
     collectedAmountXof: collectedReal,
     paymentFeeXof: paymentFee,
     varianceXof: collectedReal - expectedTotal,
-    collectorName: 'Livreur Moussa',
     courierId: state.couriers[0]?.id || null,
+    receivedBy: 'Livreur Moussa',
     reference: 'COD-TEST-REF',
     status: 'COLLECTED',
     collectedAt: now,
@@ -545,18 +545,18 @@ test('Scénario 7 — Retours, litiges, remboursements, rollup et permissions SA
     status: 'PAYMENT_CONFIRMED',
     deliveredAt: now,
   });
-  const payment: PaymentRecord = {
+  const payment: CashCollection = {
     id: 'pay-sav-1',
     orderId,
     orderReference: 'CMD-SAV-1',
-    method: 'WAVE',
+    method: 'COD',
     expectedAmountXof: 27000,
     collectedAmountXof: 27000,
-    paymentFeeXof: 270,
+    paymentFeeXof: 0,
     varianceXof: 0,
-    collectorName: 'Wave CI',
     courierId: null,
-    reference: 'WV-SAV-001',
+    receivedBy: 'Caissier — caisse centrale',
+    reference: 'CAISSE-SAV-001',
     status: 'REMITTED',
     collectedAt: now,
     remittedAt: now,
@@ -621,8 +621,8 @@ test('Scénario 7 — Retours, litiges, remboursements, rollup et permissions SA
   const metrics = computeDashboardMetrics('30d', state);
   assert.equal(metrics.cashCollectedXof, 27000);
   assert.equal(metrics.supplierDuePayableXof, 0);
-  // Commande REFUNDED exclue de GMV/logisticsBorneXof : 27 000 - 27 000 - 270 frais paiement - 2 000 retour = -2 270 FCFA
-  assert.equal(metrics.netOperatingResultXof, -2270);
+  // Commande REFUNDED exclue de GMV/logisticsBorneXof : 27 000 - 27 000 - 0 frais (espèces) - 2 000 retour = -2 000 FCFA
+  assert.equal(metrics.netOperatingResultXof, -2000);
   assert.equal(Number.isInteger(metrics.netOperatingResultXof), true);
 
   // 5) Litige résolu par annulation → libère le stock réservé et annule la commande

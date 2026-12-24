@@ -15,7 +15,7 @@ import {
   isPaymentsLegacyEnabled,
 } from "../server/lib/payments/index.ts";
 import { createSeedState } from "../server/seed.ts";
-import { loadState } from "../server/store.ts";
+import { loadState, migrateCashCollections } from "../server/store.ts";
 
 /**
  * Chantier C0 — la plateforme encaisse **uniquement en espèces à la livraison**.
@@ -143,6 +143,52 @@ test("C0 — un état existant avec Mobile Money est normalisé au chargement", 
   for (const supplier of state.suppliers) {
     assert.deepEqual(supplier.paymentMethods, ["COD"]);
   }
+});
+
+// ---------------------------------------------------------------------------
+// 3-bis. C0-bis : migration du domaine PaymentRecord → CashCollection
+// ---------------------------------------------------------------------------
+
+test("C0-bis — collectorName migre vers receivedBy + courierId (livreur reconnu)", () => {
+  const state = createSeedState() as unknown as DatabaseState;
+  const courier = state.couriers[0];
+  const legacy = {
+    ...state.payments[0],
+    collectorName: courier.name,
+  } as Record<string, unknown>;
+  delete legacy.receivedBy;
+  delete legacy.courierId;
+  state.payments = [legacy as unknown as DatabaseState["payments"][number]];
+
+  const migrated = migrateCashCollections(state);
+  assert.ok(migrated > 0, "la migration doit signaler au moins un enregistrement traité");
+  assert.equal(state.payments[0].receivedBy, courier.name);
+  assert.equal(state.payments[0].courierId, courier.id);
+  assert.equal("collectorName" in (state.payments[0] as object), false);
+});
+
+test("C0-bis — les libellés génériques deviennent null (rien encaissé)", () => {
+  const state = createSeedState() as unknown as DatabaseState;
+  for (const placeholder of ["À assigner", "Non assigné", "", "  "]) {
+    const legacy = {
+      ...state.payments[0],
+      collectorName: placeholder,
+      courierId: null,
+    } as Record<string, unknown>;
+    delete legacy.receivedBy;
+    state.payments = [legacy as unknown as DatabaseState["payments"][number]];
+    migrateCashCollections(state);
+    assert.equal(state.payments[0].receivedBy, null, `« ${placeholder} » ne doit pas être un encaisseur`);
+  }
+});
+
+test("C0-bis — un enregistrement déjà migré est laissé intact (idempotence)", () => {
+  const state = createSeedState() as unknown as DatabaseState;
+  const payment = state.payments[0];
+  const before = { receivedBy: payment.receivedBy, courierId: payment.courierId };
+  migrateCashCollections(state);
+  assert.equal(state.payments[0].receivedBy, before.receivedBy);
+  assert.equal(state.payments[0].courierId, before.courierId);
 });
 
 // ---------------------------------------------------------------------------

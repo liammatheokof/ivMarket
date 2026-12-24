@@ -85,8 +85,49 @@ function enforceCashOnlyPolicy(state: DatabaseState): void {
   }
 }
 
+/**
+ * Migration de domaine C0-bis : `PaymentRecord.collectorName` (texte libre)
+ * devient `CashCollection.receivedBy` (qui a physiquement reçu les espèces)
+ * + `courierId` (livreur en charge, base de la caisse livreur).
+ *
+ * Idempotent : s'applique aux états JSON locaux comme aux lignes Supabase
+ * chargées avant l'application de la migration SQL 007.
+ */
+export function migrateCashCollections(state: DatabaseState): number {
+  if (!Array.isArray(state.payments)) return 0;
+  let migrated = 0;
+  for (const payment of state.payments) {
+    const legacy = payment as typeof payment & { collectorName?: string | null };
+    const couriers = Array.isArray(state.couriers) ? state.couriers : [];
+
+    if (payment.receivedBy === undefined) {
+      const rawName = (legacy.collectorName || '').trim();
+      const isPlaceholder = ['', 'à assigner', 'non assigné', 'non assigne'].includes(
+        rawName.toLowerCase()
+      );
+      payment.receivedBy = isPlaceholder ? null : rawName;
+      migrated += 1;
+    }
+
+    if (payment.courierId === undefined || payment.courierId === null) {
+      const match = payment.receivedBy
+        ? couriers.find((c) => c.name.trim().toLowerCase() === payment.receivedBy?.trim().toLowerCase())
+        : undefined;
+      if (match) payment.courierId = match.id;
+      else if (payment.courierId === undefined) payment.courierId = null;
+    }
+
+    if (legacy.collectorName !== undefined) {
+      delete legacy.collectorName;
+      migrated += 1;
+    }
+  }
+  return migrated;
+}
+
 function ensureCatalogDefaults(state: DatabaseState): DatabaseState {
   enforceCashOnlyPolicy(state);
+  migrateCashCollections(state);
   if (!Array.isArray(state.brands)) {
     state.brands = [];
   }

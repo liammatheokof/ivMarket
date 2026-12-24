@@ -13,7 +13,7 @@ import {
   formatDateTime,
   formatXOF,
   type PaymentMethod,
-  type PaymentRecord,
+  type CashCollection,
 } from '../../shared/types.ts';
 import { api, type BootstrapPayload } from '../lib/api.ts';
 import { Modal } from '../components/ModalDrawer.tsx';
@@ -29,10 +29,13 @@ export function FinanceView({
   notify: (type: 'success' | 'error', text: string) => void;
 }) {
   const [subTab, setSubTab] = useState<'PAYMENTS' | 'RECONCILIATION' | 'SETTLEMENTS' | 'REFUNDS' | 'LEDGER' | 'EXPENSES'>('PAYMENTS');
-  const [collectPay, setCollectPay] = useState<PaymentRecord | null>(null);
+  const [collectPay, setCollectPay] = useState<CashCollection | null>(null);
   const [collectForm, setCollectForm] = useState({
     collectedAmountXof: 0,
-    collectorName: '',
+    /** Personne ayant physiquement reçu les espèces. */
+    receivedBy: '',
+    /** Livreur en charge de l'encaissement (base de la caisse livreur, chantier C1). */
+    courierId: '',
     reference: '',
     markRemitted: true,
     note: '',
@@ -125,11 +128,13 @@ export function FinanceView({
     return Array.from(map.values());
   }, [data.subOrders, data.suppliers, data.payments]);
 
-  const handleOpenCollect = (pay: PaymentRecord) => {
+  const handleOpenCollect = (pay: CashCollection) => {
     setCollectPay(pay);
+    const courier = data.couriers.find((c) => c.id === pay.courierId);
     setCollectForm({
       collectedAmountXof: pay.expectedAmountXof,
-      collectorName: pay.collectorName !== 'À assigner' && pay.collectorName !== 'Non assigné' ? pay.collectorName : 'Souleymane Cissé',
+      receivedBy: pay.receivedBy || courier?.name || '',
+      courierId: pay.courierId || '',
       reference: pay.reference.startsWith('COD-') ? `CASH-${pay.orderReference.slice(-3)}` : pay.reference,
       markRemitted: true,
       note: '',
@@ -140,7 +145,10 @@ export function FinanceView({
     e.preventDefault();
     if (!collectPay) return;
     try {
-      await api.collectPayment(collectPay.id, collectForm);
+      await api.collectPayment(collectPay.id, {
+        ...collectForm,
+        courierId: collectForm.courierId || null,
+      });
       notify('success', `Encaissement enregistré pour ${collectPay.orderReference}.`);
       setCollectPay(null);
       onRefresh();
@@ -452,7 +460,7 @@ export function FinanceView({
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 font-medium">
                   <th className="text-left px-5 py-3">Commande / Réf.</th>
                   <th className="text-left px-4 py-3">Méthode</th>
-                  <th className="text-left px-4 py-3">Encaisseur</th>
+                  <th className="text-left px-4 py-3">Reçu par</th>
                   <th className="text-right px-4 py-3">Attendu</th>
                   <th className="text-right px-4 py-3">Encaissé</th>
                   <th className="text-right px-4 py-3">Écart</th>
@@ -470,7 +478,15 @@ export function FinanceView({
                     <td className="px-4 py-3.5 text-xs text-slate-700 whitespace-nowrap">
                       {PAYMENT_METHOD_LABELS[pay.method]}
                     </td>
-                    <td className="px-4 py-3.5 text-xs text-slate-600">{pay.collectorName}</td>
+                    <td className="px-4 py-3.5 text-xs text-slate-600">
+                      {pay.receivedBy || <span className="text-slate-400">Non encaissé</span>}
+                      {(() => {
+                        const courier = data.couriers.find((c) => c.id === pay.courierId);
+                        return courier ? (
+                          <span className="block text-[11px] text-slate-400">Livreur : {courier.name}</span>
+                        ) : null;
+                      })()}
+                    </td>
                     <td className="px-4 py-3.5 text-right font-mono font-tabular text-slate-900">
                       {formatXOF(pay.expectedAmountXof)}
                     </td>
@@ -768,16 +784,40 @@ export function FinanceView({
                 />
               </label>
               <label className="block text-xs font-medium text-slate-700">
-                Nom de l’encaisseur / livreur *
+                Reçu par (personne ayant encaissé) *
                 <input
                   required
                   type="text"
-                  value={collectForm.collectorName}
-                  onChange={(e) => setCollectForm({ ...collectForm, collectorName: e.target.value })}
+                  value={collectForm.receivedBy}
+                  onChange={(e) => setCollectForm({ ...collectForm, receivedBy: e.target.value })}
                   className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
                 />
               </label>
             </div>
+            <label className="block text-xs font-medium text-slate-700">
+              Livreur en charge de l'encaissement (optionnel)
+              <select
+                value={collectForm.courierId}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  const courier = data.couriers.find((c) => c.id === nextId);
+                  setCollectForm({
+                    ...collectForm,
+                    courierId: nextId,
+                    receivedBy: collectForm.receivedBy || courier?.name || '',
+                  });
+                }}
+                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                <option value="">— Aucun (remise directe au bureau) —</option>
+                {data.couriers.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+              <span className="block text-[11px] text-slate-500 mt-1">
+                Rattacher l'encaissement à un livreur prépare la caisse livreur (solde, plafond, remise).
+              </span>
+            </label>
             <label className="block text-xs font-medium text-slate-700">
               Référence du reçu de caisse *
               <input

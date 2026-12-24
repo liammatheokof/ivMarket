@@ -119,7 +119,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: ['001', '002', '003', '004', '005', '006']
+            enum: ['001', '002', '003', '004', '005', '006', '007']
             default: '001'
       responses:
         '200':
@@ -1014,13 +1014,44 @@ paths:
     post:
       tags: [Finance]
       operationId: collectPayment
-      summary: Enregistrement d'un encaissement COD ou Mobile Money (droit finance)
+      summary: Enregistrement d'un encaissement en espèces (droit finance)
+      description: >-
+        Enregistre l'encaissement d'une `CashCollection` : montant réellement reçu,
+        personne ayant physiquement reçu les espèces (`receivedBy`), livreur en charge
+        (`courierId`, optionnel) et référence du reçu de caisse. `collectorName` reste
+        accepté comme alias déprécié de `receivedBy`.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/JsonPayload'
+              allOf:
+                - $ref: '#/components/schemas/JsonPayload'
+                - type: object
+                  properties:
+                    collectedAmountXof:
+                      type: integer
+                      minimum: 0
+                    receivedBy:
+                      type: string
+                      description: Personne ayant physiquement reçu les espèces (livreur ou caissier)
+                    courierId:
+                      type: string
+                      nullable: true
+                      description: Livreur en charge de l'encaissement (base de la caisse livreur)
+                    reference:
+                      type: string
+                      description: Référence du reçu de caisse
+                    markRemitted:
+                      type: boolean
+                      default: true
+                      description: Les fonds sont-ils déjà reversés en caisse ?
+                    note:
+                      type: string
+                    collectorName:
+                      type: string
+                      deprecated: true
+                      description: Ancien nom de `receivedBy`, accepté pour compatibilité
       responses:
         '200':
           description: Paiement mis à jour
