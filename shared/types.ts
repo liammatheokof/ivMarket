@@ -309,6 +309,79 @@ export interface CourierCashPosition {
   lastMovementAt: string | null;
 }
 
+export type CashClosingStatus = 'OPEN' | 'PENDING_VALIDATION' | 'VALIDATED' | 'APPROVED';
+
+export const CASH_CLOSING_LABELS: Record<CashClosingStatus, string> = {
+  OPEN: 'Brouillon',
+  PENDING_VALIDATION: 'À valider (caissier)',
+  VALIDATED: 'Validée — accord superviseur requis',
+  APPROVED: 'Clôturée',
+};
+
+/**
+ * Clôture de caisse journalière (Z) d'un livreur — chantier C3.
+ *
+ * Cycle : `OPEN` (le caissier prépare, saisit le comptage) →
+ * `PENDING_VALIDATION` (le livreur atteste) → `VALIDATED` (le caissier remet le
+ * cash en caisse et solde le grand livre) → `APPROVED` (superviseur, obligatoire
+ * dès qu'il y a un écart ; immédiat et automatique si l'écart est nul).
+ *
+ * Une clôture `APPROVED` est **verrouillée** : plus aucune écriture sur la
+ * journée concernée.
+ */
+export interface CashClosing {
+  id: string;
+  /** Référence du Z, ex. `ZC-2026-0007`. */
+  reference: string;
+  courierId: string;
+  courierName: string;
+  /** Journée métier (YYYY-MM-DD, Africa/Abidjan). */
+  businessDate: string;
+  status: CashClosingStatus;
+  /** Espèces attendues = solde du grand livre au moment de la préparation. */
+  expectedXof: number;
+  /** Espèces physiquement comptées et remises par le livreur. */
+  countedXof: number;
+  /** `countedXof - expectedXof` : négatif = manquant, positif = excédent. */
+  varianceXof: number;
+  varianceReason: string;
+  /** Encaissements de la journée inclus dans la clôture. */
+  collectedOnDateXof: number;
+  movementIds: string[];
+  preparedBy: string;
+  preparedAt: string;
+  submittedBy: string | null;
+  submittedAt: string | null;
+  validatedBy: string | null;
+  validatedAt: string | null;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  /** Photo du bordereau signé (stockage privé). */
+  signedSlipUrl: string | null;
+  /** Dépôt bancaire auquel la clôture est rattachée (null tant que non déposée). */
+  bankDepositId: string | null;
+  note: string;
+  /** Verrouillage définitif de la journée (posé à l'approbation). */
+  lockedAt: string | null;
+  createdAt: string;
+}
+
+/** Dépôt bancaire des espèces remises sur une journée (chantier C3). */
+export interface BankDeposit {
+  id: string;
+  reference: string;
+  /** Journée métier des clôtures déposées. */
+  businessDate: string;
+  amountXof: number;
+  bankAccount: string;
+  slipReference: string;
+  closingIds: string[];
+  depositedBy: string;
+  depositedAt: string;
+  note: string;
+  createdAt: string;
+}
+
 export interface CashRegisterOverview {
   generatedAt: string;
   /** Seuil d'alerte « cash détenu trop longtemps » (heures). */
@@ -623,7 +696,7 @@ export interface AuditLog {
   actor: string;
   role: RoleCode;
   action: string;
-  entityType: 'SUPPLIER' | 'PRODUCT' | 'OFFER' | 'INVENTORY' | 'ORDER' | 'SUB_ORDER' | 'PAYMENT' | 'CASH' | 'SETTLEMENT' | 'EXPENSE' | 'REFUND' | 'RECONCILIATION' | 'SETTINGS' | 'CATEGORY' | 'BRAND' | 'USER';
+  entityType: 'SUPPLIER' | 'PRODUCT' | 'OFFER' | 'INVENTORY' | 'ORDER' | 'SUB_ORDER' | 'PAYMENT' | 'CASH' | 'CASH_CLOSING' | 'BANK_DEPOSIT' | 'SETTLEMENT' | 'EXPENSE' | 'REFUND' | 'RECONCILIATION' | 'SETTINGS' | 'CATEGORY' | 'BRAND' | 'USER';
   entityId: string;
   summary: string;
   beforeValue: string | null;
@@ -1240,6 +1313,10 @@ export interface DatabaseState {
   payments: CashCollection[];
   /** Grand livre du cash physique détenu par les livreurs (chantier C1). */
   cashMovements: CashMovement[];
+  /** Clôtures de caisse journalières (Z) — chantier C3. */
+  cashClosings: CashClosing[];
+  /** Dépôts bancaires des remises — chantier C3. */
+  bankDeposits: BankDeposit[];
   settlements: SupplierSettlement[];
   expenses: ExpenseRecord[];
   refunds?: RefundRecord[];

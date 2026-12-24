@@ -146,6 +146,225 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /cash/closings:
+    get:
+      tags: [Caisse]
+      operationId: listCashClosings
+      summary: Clôtures de caisse (journée et livreur optionnels)
+      parameters:
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: courierId
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Clôtures filtrées et totaux (attendu, compté, écart)
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Caisse]
+      operationId: prepareCashClosing
+      summary: Préparer la clôture d'une journée (droit finance)
+      description: >-
+        Fige l'attendu (solde du grand livre) et le comptage physique. Un seul Z par
+        livreur et par journée ; une journée verrouillée (clôture approuvée) le reste.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Clôture créée au statut OPEN
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Livreur introuvable
+        '409':
+          description: Journée déjà clôturée ou verrouillée
+  /cash/closings/{id}/submit:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Caisse]
+      operationId: submitCashClosing
+      summary: Soumettre la clôture (attestation du comptage par le livreur)
+      description: >-
+        Un écart non nul exige un motif explicite (min. 5 caractères) avant la
+        soumission ; c'est la seule trace de ce qui s'est passé avant la remise.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Clôture au statut PENDING_VALIDATION
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Clôture déjà soumise ou journée verrouillée
+  /cash/closings/{id}/validate:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Caisse]
+      operationId: validateCashClosing
+      summary: Valider la clôture (caissier) — remise effective et grand livre soldé
+      description: >-
+        Recalcule l'attendu sur le solde réel, enregistre les mouvements `REMIT`,
+        consigne l'écart en `ADJUST` motivé et verrouille la journée si l'écart est
+        nul. Sinon, l'accord du superviseur reste requis.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/JsonPayload'
+                - type: object
+                  properties:
+                    slipDataUrl:
+                      type: string
+                      nullable: true
+                      description: Photo du bordereau signé (stockage privé)
+                    varianceReason:
+                      type: string
+                      description: Motif de l'écart si le comptage a évolué depuis la soumission
+      responses:
+        '200':
+          description: Résultat (clôture, mouvements REMIT, ajustement, solde après, accord superviseur requis)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Clôture non soumise ou déjà validée
+  /cash/closings/{id}/approve:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Caisse]
+      operationId: approveCashClosing
+      summary: Approuver la clôture (superviseur) — écart assumé et journée verrouillée
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '200':
+          description: Clôture au statut APPROVED, journée verrouillée
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Clôture non validée ou déjà approuvée
+  /cash/deposits:
+    post:
+      tags: [Caisse]
+      operationId: createBankDeposit
+      summary: Déposer en banque les remises d'une journée (droit finance)
+      description: >-
+        Le montant déposé doit égaler la somme des clôtures approuvées non encore
+        déposées : c'est le contrôle qui empêche l'argent de disparaître entre la
+        caisse et la banque.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonPayload'
+      responses:
+        '201':
+          description: Dépôt créé et clôtures rattachées
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /cash/z-report:
+    get:
+      tags: [Caisse]
+      operationId: getCashZReport
+      summary: Rapport Z d'une journée (clôtures, écarts, dépôts)
+      parameters:
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Rapport Z (clôtures, dépôts, totaux attendu/compté/écart/déposé)
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /cash/closings/export:
+    get:
+      tags: [Caisse]
+      operationId: exportCashClosingsCsv
+      summary: Export CSV du Z (séparateur point-virgule, Excel FR)
+      parameters:
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Fichier CSV de la clôture du jour
+          content:
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /cash/remittances:
     post:
       tags: [Caisse]
@@ -279,7 +498,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: ['001', '002', '003', '004', '005', '006', '007', '008']
+            enum: ['001', '002', '003', '004', '005', '006', '007', '008', '009']
             default: '001'
       responses:
         '200':

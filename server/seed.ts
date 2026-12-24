@@ -1333,6 +1333,8 @@ export function createSeedState(): DatabaseState {
     // Grand livre de caisse : alimenté au chargement par
     // `migrateCashMovements` depuis les encaissements ci-dessus.
     cashMovements: [],
+    cashClosings: [],
+    bankDeposits: [],
     settlements: [
       {
         id: 'sett-01',

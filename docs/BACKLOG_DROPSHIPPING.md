@@ -70,7 +70,7 @@ devenir un **système de caisse** avant d'être une boutique.
 | Saisie de l'encaissement | ⚠️ **manuelle, par la finance** | `POST /payments/:id/collect` (`finance.ts:13`) |
 | Encaissement déclenché par la livraison | ❌ | Le livreur valide code + preuve (`portals.ts:573`) mais **ne déclare pas le cash** |
 | Caisse par livreur (solde, plafond, mouvements) | ✅ | Grand livre `cashMovements` + plafond + alertes (C1) |
-| Remise / clôture de caisse (Z, bordereau, banque) | 🟡 | Remise unitaire tracée (C1, `POST /cash/remittances`) ; clôture Z, bordereau signé et dépôt bancaire restent à faire (C3) |
+| Remise / clôture de caisse (Z, bordereau, banque) | ✅ | Clôture journalière par livreur : attendu figé, comptage, écart motivé, double validation, verrouillage, dépôt bancaire contrôlé, export Z (C3, `server/lib/cashClosing.ts`) |
 | Écart de caisse, manquant, retenue | ⚠️ partiel | `varianceXof` existe (`shared/types.ts:381`) mais aucun workflow |
 | Reçu client / preuve d'encaissement | ❌ | 0 occurrence d'`invoice` ; preuve = photo de livraison |
 | Rapprochement | ⚠️ partiel | `ReconciliationRecord`, providers `PaymentMethod \| 'BANK'` (`shared/types.ts:411`) — import de relevé seulement |
@@ -180,7 +180,26 @@ de reconstruire.
 - **Objectif :** celui qui prend l'argent est celui qui le déclare.
 - **Impact :** supprime la double saisie et la principale fuite de trésorerie.
 
-#### **C3 · Remise & clôture de caisse (Z journalier)** — 5–7 j
+#### **C3 · Remise & clôture de caisse (Z journalier)** — 5–7 j — ✅ **livré**
+> - clôture `CashClosing` par (livreur, journée) : `OPEN` → `PENDING_VALIDATION` →
+>   `VALIDATED` → `APPROVED`, attendu = solde du grand livre, écart motivé
+>   obligatoire, verrouillage de la journée (`lockedAt`) ;
+> - validation caissier : remise FIFO (`applyRemittance`), écart consigné en
+>   `ADJUST` (`SHORTAGE`/`OVERAGE`), caisse soldée à zéro ; bordereau signé
+>   optionnel en stockage privé ; accord superviseur automatique si écart nul ;
+> - `BankDeposit` : montant strictement égal à la somme des clôtures approuvées
+>   non déposées ; rapport Z (`GET /cash/z-report`) et export CSV `;` ;
+> - UI Logistique › Caisse : carte « Clôtures de caisse (Z) » + 3 modales
+>   (préparation, validation, dépôt) ;
+> - migration Supabase `009_cash_closings_deposits.sql` (contrainte SQL : écart
+>   non nul ⇒ motif ≥ 5 caractères, index unique livreur/journée) ;
+> - **14 tests dédiés** `tests/cash-closing.test.ts` (cycle complet, garde-fous,
+>   dépôt, CSV, parcours HTTP).
+>
+> **Reste hors C3 :** génération PDF du bordereau (le CSV/HTML suffit aujourd'hui)
+> et le barème de retenue des écarts → C5.
+
+##### Détail initial du chantier
 - **À construire :** `CashClosing` (par livreur et par jour) : total attendu, total remis, écart, motif obligatoire si écart, **double validation** (livreur → caissier → superviseur), bordereau PDF, photo du bordereau signé, remise en banque (`BankDeposit`), verrouillage de la journée.
 - **Réutiliser :** `ReconciliationPreview/Confirm` (`financeExtras.ts`) et le modèle `ReconciliationRecord` — le rapprochement devient **interne (caisse)** puis **bancaire**.
 - **Critères :** une journée ne peut pas être clôturée deux fois ; la somme des remises = dépôts bancaires du jour ; un écart bloque la clôture sans motif ; Z exportable CSV/PDF.
@@ -297,7 +316,7 @@ de reconstruire.
 | Sprint | Chantiers | Résultat concret |
 |---|---|---|
 | **S1** (2 sem.) | **C0 + C0-bis + C1** | produit simplifié (cash only) et **caisse livreur visible en temps réel** |
-| **S2** (2 sem.) | **C2 + C3** | le livreur encaisse et déclare en une action ; **clôture Z et remise bancaire** |
+| **S2** (2 sem.) | **C2 + C3 ✅** | le livreur encaisse et déclare en une action ; **clôture Z et remise bancaire** |
 | **S3** (2 sem.) | **C7 + C9 + C10** | pré-confirmation, relances, anti-survente, **notifications client** |
 | **S4** (3 sem.) | **C6 + C8** | boucle fournisseur automatisée et **paiement fournisseur avec bordereau** |
 | **S5** (2 sem.) | **C4 + C5 + C16** | reçus, écarts de caisse, **facturation conforme** |

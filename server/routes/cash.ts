@@ -6,10 +6,22 @@ import { requireAnyPermission, requirePermission } from '../middleware/auth.ts';
 import {
   DEFAULT_CASH_ALERT_HOURS,
   DEFAULT_CASH_LIMIT_XOF,
+  applyRemittance,
   computeCashRegister,
   courierBalanceXof,
-  isCashHeld,
+  assertDayNotLocked,
 } from '../lib/cashRegister.ts';
+import {
+  approveClosing,
+  businessDateOf,
+  cashClosingCsv,
+  cashClosingReport,
+  createDeposit,
+  prepareClosing,
+  submitClosing,
+  validateClosing,
+} from '../lib/cashClosing.ts';
+import { savePrivateProofPhoto } from '../lib/proofStorage.ts';
 
 export const cashRouter = express.Router();
 
@@ -87,6 +99,7 @@ cashRouter.post('/cash/remittances', requirePermission('finance'), async (req, r
     const output = await withTransaction((state) => {
       const courier = state.couriers.find((c) => c.id === parsed.data.courierId);
       if (!courier) throw Object.assign(new Error('Livreur introuvable.'), { status: 404 });
+      assertDayNotLocked(state, courier.id, new Date().toISOString().slice(0, 10));
 
       const balance = courierBalanceXof(state, courier.id);
       if (balance <= 0) {
@@ -110,65 +123,17 @@ cashRouter.post('/cash/remittances', requirePermission('finance'), async (req, r
         parsed.data.note ||
         `Remise d'espèces de ${amount} FCFA au bureau (bordereau ${parsed.data.reference}).`;
 
-      // La remise est répartie sur les encaissements détenus, du plus ancien au
-      // plus récent : chaque part obtient son mouvement `REMIT` rattaché à
-      // l'encaissement, ce qui rend l'historique réconciliable et la reprise
-      // historique (migrateCashMovements) idempotente.
-      const held = state.payments
-        .filter((p) => p.courierId === courier.id && isCashHeld(p))
-        .sort(
-          (a, b) =>
-            new Date(a.collectedAt || a.createdAt).getTime() -
-            new Date(b.collectedAt || b.createdAt).getTime()
-        );
-
-      const movements = [];
-      let remaining = amount;
-      let markedPayments = 0;
-      for (const pay of held) {
-        if (remaining <= 0) break;
-        if (pay.collectedAmountXof > remaining) continue;
-        const allocated = {
-          id: generateId('cm'),
-          courierId: courier.id,
-          type: 'REMIT' as const,
-          amountXof: -pay.collectedAmountXof,
-          paymentId: pay.id,
-          orderReference: pay.orderReference,
-          reference: parsed.data.reference,
-          note,
-          actor: req.auth!.displayName,
-          occurredAt: now,
-          createdAt: now,
-        };
-        state.cashMovements.unshift(allocated);
-        movements.push(allocated);
-
-        pay.status = 'REMITTED';
-        pay.remittedAt = now;
-        remaining -= pay.collectedAmountXof;
-        markedPayments += 1;
-      }
-
-      // Reste non rattachable à un encaissement précis (appoint, remise
-      // partielle d'un encaissement en cours) : mouvement global.
-      if (remaining > 0) {
-        const unallocated = {
-          id: generateId('cm'),
-          courierId: courier.id,
-          type: 'REMIT' as const,
-          amountXof: -remaining,
-          paymentId: null,
-          orderReference: null,
-          reference: parsed.data.reference,
-          note,
-          actor: req.auth!.displayName,
-          occurredAt: now,
-          createdAt: now,
-        };
-        state.cashMovements.unshift(unallocated);
-        movements.push(unallocated);
-      }
+      const allocation = applyRemittance(state, {
+        courierId: courier.id,
+        amountXof: amount,
+        reference: parsed.data.reference,
+        note,
+        actor: req.auth!.displayName,
+        now,
+      });
+      const movements = allocation.movements;
+      const markedPayments = allocation.markedPayments;
+      const remaining = allocation.unallocatedXof;
 
       const movement = movements[0];
 
@@ -227,6 +192,8 @@ cashRouter.post('/cash/adjustments', requirePermission('finance'), async (req, r
     const output = await withTransaction((state) => {
       const courier = state.couriers.find((c) => c.id === parsed.data.courierId);
       if (!courier) throw Object.assign(new Error('Livreur introuvable.'), { status: 404 });
+
+      assertDayNotLocked(state, courier.id, new Date().toISOString().slice(0, 10));
 
       const balance = courierBalanceXof(state, courier.id);
       if (balance + parsed.data.amountXof < 0) {
@@ -341,3 +308,283 @@ cashRouter.patch('/cash/settings', requirePermission('finance'), async (req, res
   });
   res.json({ staleAfterHours: settings.cashHeldAlertHours });
 });
+
+// ---------------------------------------------------------------------------
+// Clôtures de caisse journalières (Z) — chantier C3
+// ---------------------------------------------------------------------------
+
+/** Prépare la clôture d'une journée : attendu figé, comptage saisi. */
+cashRouter.post('/cash/closings', requirePermission('finance'), async (req, res) => {
+  const schema = z.object({
+    courierId: z.string().min(1),
+    businessDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.')
+      .optional(),
+    countedXof: z.coerce.number().int().min(0).optional(),
+    note: z.string().trim().max(240).optional().default(''),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Clôture invalide.' });
+    return;
+  }
+  try {
+    const closing = await withTransaction((state) => {
+      const created = prepareClosing(state, {
+        courierId: parsed.data.courierId,
+        businessDate: parsed.data.businessDate,
+        countedXof: parsed.data.countedXof,
+        note: parsed.data.note,
+        actor: req.auth!.displayName,
+        now: new Date().toISOString(),
+      });
+      pushAudit(
+        state,
+        'CASH_CLOSING_PREPARED',
+        'CASH_CLOSING',
+        created.id,
+        `Clôture ${created.reference} préparée pour ${created.courierName} (${created.businessDate}) : attendu ${created.expectedXof} FCFA, compté ${created.countedXof} FCFA.`,
+        null,
+        'OPEN',
+        { name: req.auth!.displayName, role: req.auth!.effectiveRole }
+      );
+      return created;
+    });
+    res.status(201).json(closing);
+  } catch (err: unknown) {
+    const e = err as { status?: number; message?: string };
+    res.status(e.status || 500).json({ error: e.message || 'Erreur serveur' });
+  }
+});
+
+/** Liste des clôtures (date optionnelle, sinon toutes). */
+cashRouter.get(
+  '/cash/closings',
+  requireAnyPermission(['finance', 'logistics']),
+  (req, res) => {
+    const state = loadState();
+    const date = typeof req.query.date === 'string' ? req.query.date : null;
+    const courierId = typeof req.query.courierId === 'string' ? req.query.courierId : null;
+    const closings = [...(state.cashClosings || [])]
+      .filter((c) => (date ? c.businessDate === date : true))
+      .filter((c) => (courierId ? c.courierId === courierId : true))
+      .sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+    res.json({
+      date,
+      count: closings.length,
+      closings,
+      totals: {
+        expectedXof: closings.reduce((s, c) => s + c.expectedXof, 0),
+        countedXof: closings.reduce((s, c) => s + c.countedXof, 0),
+        varianceXof: closings.reduce((s, c) => s + c.varianceXof, 0),
+      },
+    });
+  }
+);
+
+/** Le livreur atteste le comptage (motif obligatoire en cas d'écart). */
+cashRouter.post('/cash/closings/:id/submit', requirePermission('finance'), async (req, res) => {
+  const schema = z.object({
+    varianceReason: z.string().trim().max(240).optional(),
+    note: z.string().trim().max(240).optional(),
+  });
+  const parsed = schema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Soumission de clôture invalide.' });
+    return;
+  }
+  try {
+    const closing = await withTransaction((state) => {
+      const updated = submitClosing(state, req.params.id, {
+        actor: req.auth!.displayName,
+        now: new Date().toISOString(),
+        varianceReason: parsed.data.varianceReason,
+        note: parsed.data.note,
+      });
+      pushAudit(
+        state,
+        'CASH_CLOSING_SUBMITTED',
+        'CASH_CLOSING',
+        updated.id,
+        `Clôture ${updated.reference} soumise par le livreur (compté ${updated.countedXof} FCFA, écart ${updated.varianceXof} FCFA).`,
+        'OPEN',
+        'PENDING_VALIDATION',
+        { name: req.auth!.displayName, role: req.auth!.effectiveRole }
+      );
+      return updated;
+    });
+    res.json(closing);
+  } catch (err: unknown) {
+    const e = err as { status?: number; message?: string };
+    res.status(e.status || 500).json({ error: e.message || 'Erreur serveur' });
+  }
+});
+
+/** Le caissier valide : remise effective, grand livre soldé, journée verrouillée. */
+cashRouter.post('/cash/closings/:id/validate', requirePermission('finance'), async (req, res) => {
+  const schema = z.object({
+    slipDataUrl: z.string().max(5_000_000).nullable().optional().default(null),
+    note: z.string().trim().max(240).optional(),
+    /** Motif de l'écart, si celui du livreur ne correspond plus au comptage. */
+    varianceReason: z.string().trim().max(240).optional(),
+  });
+  const parsed = schema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Validation de clôture invalide.' });
+    return;
+  }
+
+  let signedSlipUrl: string | null = null;
+  if (parsed.data.slipDataUrl) {
+    try {
+      const saved = await savePrivateProofPhoto(parsed.data.slipDataUrl, 'slip', String(req.params.id));
+      signedSlipUrl = saved.url;
+    } catch (err: unknown) {
+      const e = err as { status?: number; message?: string };
+      res.status(e.status || 400).json({ error: e.message || 'Bordereau signé invalide.' });
+      return;
+    }
+  }
+
+  try {
+    const result = await withTransaction((state) => {
+      const output = validateClosing(state, req.params.id, {
+        actor: req.auth!.displayName,
+        now: new Date().toISOString(),
+        signedSlipUrl,
+        varianceReason: parsed.data.varianceReason,
+      });
+      pushAudit(
+        state,
+        'CASH_CLOSING_VALIDATED',
+        'CASH_CLOSING',
+        output.closing.id,
+        `Clôture ${output.closing.reference} validée : ${output.closing.countedXof} FCFA remis, écart ${output.closing.varianceXof} FCFA${output.needsSupervisor ? ' (accord superviseur requis)' : ''}.`,
+        'PENDING_VALIDATION',
+        output.closing.status,
+        { name: req.auth!.displayName, role: req.auth!.effectiveRole }
+      );
+      return output;
+    });
+    res.json(result);
+  } catch (err: unknown) {
+    const e = err as { status?: number; message?: string };
+    res.status(e.status || 500).json({ error: e.message || 'Erreur serveur' });
+  }
+});
+
+/** Accord du superviseur : obligatoire dès qu'un écart a été constaté. */
+cashRouter.post('/cash/closings/:id/approve', requirePermission('finance'), async (req, res) => {
+  const schema = z.object({ note: z.string().trim().max(240).optional() });
+  const parsed = schema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Approbation invalide.' });
+    return;
+  }
+  try {
+    const closing = await withTransaction((state) => {
+      const updated = approveClosing(state, req.params.id, {
+        actor: req.auth!.displayName,
+        now: new Date().toISOString(),
+        note: parsed.data.note,
+      });
+      pushAudit(
+        state,
+        'CASH_CLOSING_APPROVED',
+        'CASH_CLOSING',
+        updated.id,
+        `Clôture ${updated.reference} approuvée par le superviseur (écart ${updated.varianceXof} FCFA assumé).`,
+        'VALIDATED',
+        'APPROVED',
+        { name: req.auth!.displayName, role: req.auth!.effectiveRole }
+      );
+      return updated;
+    });
+    res.json(closing);
+  } catch (err: unknown) {
+    const e = err as { status?: number; message?: string };
+    res.status(e.status || 500).json({ error: e.message || 'Erreur serveur' });
+  }
+});
+
+/** Dépôt bancaire des remises du jour (montant = somme des clôtures approuvées). */
+cashRouter.post('/cash/deposits', requirePermission('finance'), async (req, res) => {
+  const schema = z.object({
+    businessDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.'),
+    bankAccount: z.string().trim().min(2).max(120),
+    slipReference: z.string().trim().min(2).max(80),
+    amountXof: z.coerce.number().int().min(1).optional(),
+    note: z.string().trim().max(240).optional().default(''),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Dépôt invalide.' });
+    return;
+  }
+  try {
+    const deposit = await withTransaction((state) => {
+      const created = createDeposit(state, {
+        businessDate: parsed.data.businessDate,
+        bankAccount: parsed.data.bankAccount,
+        slipReference: parsed.data.slipReference,
+        amountXof: parsed.data.amountXof,
+        note: parsed.data.note,
+        actor: req.auth!.displayName,
+        now: new Date().toISOString(),
+      });
+      pushAudit(
+        state,
+        'BANK_DEPOSIT_CREATED',
+        'BANK_DEPOSIT',
+        created.id,
+        `Dépôt bancaire ${created.reference} : ${created.amountXof} FCFA (${created.bankAccount}, bordereau ${created.slipReference}) pour ${created.closingIds.length} clôture(s).`,
+        null,
+        created.reference,
+        { name: req.auth!.displayName, role: req.auth!.effectiveRole }
+      );
+      return created;
+    });
+    res.status(201).json(deposit);
+  } catch (err: unknown) {
+    const e = err as { status?: number; message?: string };
+    res.status(e.status || 500).json({ error: e.message || 'Erreur serveur' });
+  }
+});
+
+/** Rapport Z d'une journée (clôtures, écarts, dépôts). */
+cashRouter.get(
+  '/cash/z-report',
+  requireAnyPermission(['finance', 'logistics']),
+  (req, res) => {
+    const state = loadState();
+    const date =
+      typeof req.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date)
+        ? req.query.date
+        : businessDateOf(new Date().toISOString());
+    res.json(cashClosingReport(state, date));
+  }
+);
+
+/** Export CSV du Z (séparateur `;`, compatible Excel FR). */
+cashRouter.get(
+  '/cash/closings/export',
+  requireAnyPermission(['finance', 'logistics']),
+  (req, res) => {
+    const state = loadState();
+    const date =
+      typeof req.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date)
+        ? req.query.date
+        : businessDateOf(new Date().toISOString());
+    const csv = cashClosingCsv(state, date);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="cloture-caisse-${date}.csv"`
+    );
+    res.send(csv);
+  }
+);

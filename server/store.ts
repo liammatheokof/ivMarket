@@ -198,6 +198,8 @@ function ensureCatalogDefaults(state: DatabaseState): DatabaseState {
   enforceCashOnlyPolicy(state);
   migrateCashCollections(state);
   migrateCashMovements(state);
+  if (!Array.isArray(state.cashClosings)) state.cashClosings = [];
+  if (!Array.isArray(state.bankDeposits)) state.bankDeposits = [];
   if (!Array.isArray(state.brands)) {
     state.brands = [];
   }
@@ -260,6 +262,8 @@ function createEmptyProductionState(): DatabaseState {
     subOrders: [],
     payments: [],
     cashMovements: [],
+    cashClosings: [],
+    bankDeposits: [],
     settlements: [],
     expenses: [],
     refunds: [],

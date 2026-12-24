@@ -41,8 +41,10 @@ systemRouter.get('/supabase/status', requirePermission('settings', { useRealRole
 });
 
 systemRouter.get('/supabase/sql', requirePermission('settings', { useRealRoleOnly: true }), (req, res) => {
-  const file: '001' | '002' | '003' | '004' | '005' | '006' | '007' | '008' =
-    req.query.file === '008'
+  const file: '001' | '002' | '003' | '004' | '005' | '006' | '007' | '008' | '009' =
+    req.query.file === '009'
+      ? '009'
+      : req.query.file === '008'
       ? '008'
       : req.query.file === '007'
       ? '007'

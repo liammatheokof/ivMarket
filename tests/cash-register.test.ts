@@ -257,6 +257,8 @@ test('C1 · POST /cash/remittances solde la caisse du livreur', async () => {
   const courier = await withTransaction((state) => {
     // Repart d'une caisse propre : un seul encaissement détenu par cou-1.
     state.cashMovements = [];
+    state.cashClosings = [];
+    state.bankDeposits = [];
     state.payments = [
       couponPayment({ id: 'pay-route-1', status: 'COLLECTED', collectedAmountXof: 12000, expectedAmountXof: 12000 }),
     ];
@@ -304,6 +306,8 @@ test('C1 · POST /cash/remittances solde la caisse du livreur', async () => {
 test('C1 · POST /cash/remittances refuse un montant supérieur au solde', async () => {
   await withTransaction((state) => {
     state.cashMovements = [];
+    state.cashClosings = [];
+    state.bankDeposits = [];
     state.payments = [couponPayment({ id: 'pay-route-2', collectedAmountXof: 5000, expectedAmountXof: 5000 })];
     upsertCollectMovement(state, state.payments[0], 'Fatima B.', new Date().toISOString());
   });
@@ -323,6 +327,8 @@ test('C1 · POST /cash/remittances refuse un montant supérieur au solde', async
 test('C1 · POST /cash/adjustments exige un motif et bloque une caisse négative', async () => {
   await withTransaction((state) => {
     state.cashMovements = [];
+    state.cashClosings = [];
+    state.bankDeposits = [];
     state.payments = [couponPayment({ id: 'pay-route-3', collectedAmountXof: 3000, expectedAmountXof: 3000 })];
     upsertCollectMovement(state, state.payments[0], 'Fatima B.', new Date().toISOString());
   });

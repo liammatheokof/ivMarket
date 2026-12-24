@@ -154,8 +154,94 @@ les espèces reçues, calcule la monnaie et bloque la validation tant que les
 montants ne sont pas cohérents ; un bandeau « Espèces que je détiens » rappelle
 le solde, l'ancienneté et le plafond.
 
-## 9. Hors périmètre (chantiers suivants)
+## 9. Clôture de caisse journalière (Z) et dépôt bancaire (C3)
 
-- C3 : remise avec bordereau signé + clôture de caisse (Z) quotidienne.
+Le Z est la pièce qui ferme la journée : pour un livreur et une date métier, on
+fige ce qui était attendu, on saisit ce qui a été compté, et la caisse doit
+tomber à zéro — sans jamais réécrire l'historique.
+
+### 9.1 Cycle de vie
+
+```
+OPEN ──submit──▶ PENDING_VALIDATION ──validate──▶ VALIDATED ──approve──▶ APPROVED
+                                                     │                      │
+                                             (écart nul) ──────────────────┘
+```
+
+| Statut | Qui agit | Ce qui est écrit |
+| --- | --- | --- |
+| `OPEN` | Caissier (`cash/closings`) | `expectedXof` = solde du grand livre au moment de la préparation, `countedXof`, `varianceXof`, `collectedOnDateXof` |
+| `PENDING_VALIDATION` | Livreur atteste le comptage | `submittedBy`/`submittedAt`, `varianceReason` (obligatoire si écart) |
+| `VALIDATED` | Caissier valide la remise | mouvements `REMIT`, `ADJUST` pour l'écart, encaissements `REMITTED`, `signedSlipUrl` optionnel |
+| `APPROVED` | Superviseur si écart, **automatique si écart nul** | `approvedBy`/`approvedAt`, `lockedAt` → journée verrouillée |
+
+Références : `ZC-AAAA-NNNN` pour la clôture, `REMISE-<ref Z>` pour la remise
+globale, `ECART-<ref Z>` pour l'ajustement d'écart, `DEP-AAAAMMJJ-NN` pour le
+dépôt.
+
+### 9.2 Garde-fous
+
+- **un seul Z par (livreur, journée)** → `409` : une journée ne se clôture pas
+  deux fois ;
+- **rien à clôturer sans espèces détenues** (solde ≤ 0) → `400` ;
+- **écart sans motif ≥ 5 caractères** refusé à la soumission comme à la
+  validation : sans motif, pas de clôture ;
+- **attendu recalculé à la validation** : si le livreur a encaissé entre la
+  préparation et la remise, c'est le solde réel qui est soldé, et le nouveau
+  motif doit accompagner le nouvel écart ;
+- **validation impossible sans soumission** du livreur → `409` ;
+- **journée verrouillée** (`lockedAt`) : plus aucune clôture possible ce jour-là,
+  et les écritures d'encaissement/remise/ajustement sont refusées ;
+- **dépôt bancaire contrôlé** : le montant déposé doit égaler exactement la somme
+  des clôtures approuvées non déposées, sinon `400` ; sans clôture approuvée,
+  `400` aussi.
+
+### 9.3 Cohérence comptable
+
+La clôture ne « corrige » jamais un encaissement : elle le solde. Le compté est
+réparti FIFO sur les encaissements détenus (`applyRemittance`), et l'écart
+devient un mouvement `ADJUST` typé (`SHORTAGE` si manquant, `OVERAGE` si
+excédent) avec son motif. Après validation, le solde du livreur est **exactement
+zéro** : la caisse est soldée, l'écart est visible et attribuable.
+
+### 9.4 API (droits `finance` pour écrire, `finance`/`logistics` pour lire)
+
+| Méthode | Route | Rôle |
+| --- | --- | --- |
+| `GET` | `/cash/closings?date=&courierId=` | Liste + totaux attendu/compté/écart |
+| `POST` | `/cash/closings` | Préparer le Z (attendu figé, comptage) |
+| `POST` | `/cash/closings/:id/submit` | Attestation du livreur (motif si écart) |
+| `POST` | `/cash/closings/:id/validate` | Remise + `ADJUST`, bordereau signé optionnel |
+| `POST` | `/cash/closings/:id/approve` | Accord superviseur, verrouillage |
+| `POST` | `/cash/deposits` | Dépôt bancaire des remises du jour |
+| `GET` | `/cash/z-report?date=` | Rapport Z (clôtures, dépôts, totaux) |
+| `GET` | `/cash/closings/export?date=` | Export CSV du Z (séparateur `;`) |
+
+### 9.5 Interface
+
+Onglet Logistique › Caisse, carte « Clôtures de caisse (Z) » : sélecteur de date,
+totaux de la journée (attendu, compté, écart, déposé), tableau des clôtures avec
+badges de statut, motif d'écart, et boutons contextuels (Valider / Approuver
+l'écart). Trois modales : préparation (comptage + motif, soumission immédiate),
+validation (remise + motif recalculé) et dépôt bancaire (compte, bordereau).
+
+### 9.6 Tests
+
+`tests/cash-closing.test.ts` (14 tests) couvre le cycle complet, les garde-fous
+(unicité, motif obligatoire, attendu recalculé, double validation), le dépôt au
+montant exact, le rapport Z/CSV, le verrouillage de journée et un parcours HTTP
+de bout en bout. `tests/migrations.test.ts` vérifie la migration 009 (non
+destructive, index unique livreur/journée, contrainte de motif).
+
+### 9.7 Données et migration
+
+Nouvelles tables Supabase (migration `009_cash_closings_deposits.sql`) :
+`cash_closings` (contrainte `variance_xof = 0 OR motif ≥ 5` et index unique
+`(courier_id, business_date)`) et `bank_deposits`. En local, l'état vit dans
+`data/store.json` (`cashClosings`, `bankDeposits`), sans dépendance à Supabase.
+
+## 10. Hors périmètre (chantiers suivants)
+
 - C4 : reçu client imprimable / WhatsApp.
-- C5 : écarts et retenues (barème, imputation sur la paie du livreur).
+- C5 : écarts et retenues (barème, imputation sur la paie du livreur) — le motif
+  et l'`ADJUST` de C3 sont la matière première de ce chantier.

@@ -13,12 +13,17 @@ import {
   ArrowDownToLine,
   ShieldAlert,
   Settings2,
+  Lock,
+  FileDown,
+  Banknote,
+  ClipboardCheck,
 } from 'lucide-react';
 import {
   CASH_MOVEMENT_LABELS,
   PAYMENT_METHOD_LABELS,
   formatXOF,
   type CashMovement,
+  type CashClosing,
   type CourierCashPosition,
   type PaymentMethodCode,
 } from '../../shared/types.ts';
@@ -81,6 +86,28 @@ export function LogisticsView({
   const [limitForm, setLimitForm] = useState({ courierId: '', cashLimitXof: '' });
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [adjustForm, setAdjustForm] = useState({ courierId: '', amountXof: '', reason: '' });
+  // C3 — clôtures de caisse (Z)
+  const today = new Date().toISOString().slice(0, 10);
+  const [zDate, setZDate] = useState(today);
+  const [zReport, setZReport] = useState<{
+    closings: CashClosing[];
+    deposits: Array<{ id: string; reference: string; amountXof: number; bankAccount: string }>;
+    totals: {
+      closingsCount: number;
+      expectedXof: number;
+      countedXof: number;
+      varianceXof: number;
+      depositedXof: number;
+      pendingValidationCount: number;
+      openCount: number;
+    };
+  } | null>(null);
+  const [closeOpen, setCloseOpen] = useState(false);
+  const [closeForm, setCloseForm] = useState({ courierId: '', countedXof: '', varianceReason: '', note: '' });
+  const [validateTarget, setValidateTarget] = useState<CashClosing | null>(null);
+  const [validateForm, setValidateForm] = useState({ varianceReason: '', note: '' });
+  const [depositOpen, setDepositOpen] = useState(false);
+  const [depositForm, setDepositForm] = useState({ bankAccount: '', slipReference: '', note: '' });
 
   const cashRegister = data.cashRegister;
   const cashPositions = useMemo<CourierCashPosition[]>(
@@ -154,6 +181,145 @@ export function LogisticsView({
       notify('success', 'Ajustement de caisse enregistré.');
       setAdjustOpen(false);
       onRefresh();
+    } catch (err) {
+      notify('error', (err as Error).message);
+    }
+  };
+
+  const loadZ = async () => {
+    try {
+      const report = await api.cashZReport(zDate);
+      setZReport({
+        closings: report.closings,
+        deposits: report.deposits.map((d) => ({
+          id: d.id,
+          reference: d.reference,
+          amountXof: d.amountXof,
+          bankAccount: d.bankAccount,
+        })),
+        totals: report.totals,
+      });
+    } catch (err) {
+      notify('error', (err as Error).message);
+    }
+  };
+
+  useEffect(() => {
+    void loadZ();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zDate, data]);
+
+  const approvedUndeposited = (zReport?.closings ?? []).filter(
+    (c) => c.status === 'APPROVED' && !c.bankDepositId
+  );
+  const depositableXof = approvedUndeposited.reduce((sum, c) => sum + c.countedXof, 0);
+
+  const openPrepare = (courierId?: string) => {
+    const first = courierId || cashPositions.find((p) => p.balanceXof > 0)?.courierId || '';
+    const balance = cashPositions.find((p) => p.courierId === first)?.balanceXof ?? 0;
+    setCloseForm({
+      courierId: first,
+      countedXof: balance ? String(balance) : '',
+      varianceReason: '',
+      note: '',
+    });
+    setCloseOpen(true);
+  };
+
+  const openDeposit = () => {
+    setDepositForm({
+      bankAccount: 'SGCI — compte caisse',
+      slipReference: `BORD-${zDate.replace(/-/g, '')}`,
+      note: '',
+    });
+    setDepositOpen(true);
+  };
+
+  const handlePrepareClosing = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const closing = await api.prepareCashClosing({
+        courierId: closeForm.courierId,
+        businessDate: zDate,
+        countedXof: closeForm.countedXof ? Number(closeForm.countedXof) : undefined,
+        note: closeForm.note,
+      });
+      await api.submitCashClosing(closing.id, {
+        varianceReason: closeForm.varianceReason,
+        note: closeForm.note,
+      });
+      notify('success', `Clôture ${closing.reference} préparée et soumise à validation.`);
+      setCloseOpen(false);
+      await loadZ();
+      onRefresh();
+    } catch (err) {
+      notify('error', (err as Error).message);
+    }
+  };
+
+  const handleValidateClosing = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validateTarget) return;
+    try {
+      const result = await api.validateCashClosing(validateTarget.id, {
+        varianceReason: validateForm.varianceReason,
+        note: validateForm.note,
+      });
+      notify(
+        'success',
+        result.needsSupervisor
+          ? `Clôture ${result.closing.reference} validée — écart de ${formatXOF(result.closing.varianceXof)} à approuver par un superviseur.`
+          : `Clôture ${result.closing.reference} validée, caisse soldée.`
+      );
+      setValidateTarget(null);
+      setValidateForm({ varianceReason: '', note: '' });
+      await loadZ();
+      onRefresh();
+    } catch (err) {
+      notify('error', (err as Error).message);
+    }
+  };
+
+  const handleApproveClosing = async (closing: CashClosing) => {
+    try {
+      await api.approveCashClosing(closing.id, {});
+      notify('success', `Clôture ${closing.reference} approuvée — journée verrouillée.`);
+      await loadZ();
+      onRefresh();
+    } catch (err) {
+      notify('error', (err as Error).message);
+    }
+  };
+
+  const handleDeposit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const deposit = await api.createCashDeposit({
+        businessDate: zDate,
+        bankAccount: depositForm.bankAccount,
+        slipReference: depositForm.slipReference,
+        note: depositForm.note,
+      });
+      notify('success', `Dépôt ${deposit.reference} enregistré (${formatXOF(deposit.amountXof)}).`);
+      setDepositOpen(false);
+      await loadZ();
+      onRefresh();
+    } catch (err) {
+      notify('error', (err as Error).message);
+    }
+  };
+
+  const handleExportZ = async () => {
+    try {
+      const csv = await api.cashZExportCsv(zDate);
+      const blob = new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `cloture-caisse-${zDate}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+      notify('success', 'Export Z téléchargé.');
     } catch (err) {
       notify('error', (err as Error).message);
     }
@@ -1075,6 +1241,196 @@ export function LogisticsView({
               </table>
             </div>
           </div>
+          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">Clôtures de caisse (Z)</h3>
+                <p className="text-xs text-slate-500">
+                  Attendus, comptage, écarts, double validation et dépôt bancaire de la journée.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <input
+                  type="date"
+                  value={zDate}
+                  onChange={(e) => setZDate(e.target.value)}
+                  className="rounded-md border border-slate-300 px-2 py-1 text-xs font-mono"
+                />
+                <button
+                  type="button"
+                  onClick={() => openPrepare()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-teal-700 text-white text-[11px] font-medium hover:bg-teal-800"
+                >
+                  <ClipboardCheck className="w-3.5 h-3.5" /> Nouvelle clôture
+                </button>
+                <button
+                  type="button"
+                  disabled={approvedUndeposited.length === 0}
+                  onClick={openDeposit}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                >
+                  <Banknote className="w-3.5 h-3.5" /> Déposer en banque
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleExportZ()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  <FileDown className="w-3.5 h-3.5" /> Export Z (CSV)
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-slate-100 border-b border-slate-100">
+              <div className="px-4 py-2.5">
+                <p className="text-[11px] text-slate-500">Attendu</p>
+                <p className="font-mono text-sm font-semibold">{formatXOF(zReport?.totals.expectedXof ?? 0)}</p>
+              </div>
+              <div className="px-4 py-2.5">
+                <p className="text-[11px] text-slate-500">Compté / remis</p>
+                <p className="font-mono text-sm font-semibold">{formatXOF(zReport?.totals.countedXof ?? 0)}</p>
+              </div>
+              <div className="px-4 py-2.5">
+                <p className="text-[11px] text-slate-500">Écart</p>
+                <p
+                  className={`font-mono text-sm font-semibold ${
+                    (zReport?.totals.varianceXof ?? 0) === 0 ? 'text-slate-900' : 'text-red-700'
+                  }`}
+                >
+                  {formatXOF(zReport?.totals.varianceXof ?? 0)}
+                </p>
+              </div>
+              <div className="px-4 py-2.5">
+                <p className="text-[11px] text-slate-500">Déposé en banque</p>
+                <p className="font-mono text-sm font-semibold text-teal-700">
+                  {formatXOF(zReport?.totals.depositedXof ?? 0)}
+                </p>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 font-medium">
+                    <th className="text-left px-5 py-2.5">Référence</th>
+                    <th className="text-left px-4 py-2.5">Livreur</th>
+                    <th className="text-right px-4 py-2.5">Attendu</th>
+                    <th className="text-right px-4 py-2.5">Compté</th>
+                    <th className="text-right px-4 py-2.5">Écart</th>
+                    <th className="text-left px-4 py-2.5">Statut</th>
+                    <th className="text-right px-5 py-2.5">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {(zReport?.closings ?? []).length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-5 py-6 text-center text-xs text-slate-500">
+                        Aucune clôture pour le {zDate}.
+                      </td>
+                    </tr>
+                  ) : (
+                    (zReport?.closings ?? []).map((closing) => {
+                      const statusClass =
+                        closing.status === 'APPROVED'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : closing.status === 'VALIDATED'
+                            ? 'bg-amber-50 text-amber-800'
+                            : closing.status === 'PENDING_VALIDATION'
+                              ? 'bg-sky-50 text-sky-700'
+                              : 'bg-slate-100 text-slate-600';
+                      const statusLabel =
+                        closing.status === 'APPROVED'
+                          ? 'Clôturée'
+                          : closing.status === 'VALIDATED'
+                            ? 'Accord superviseur'
+                            : closing.status === 'PENDING_VALIDATION'
+                              ? 'À valider'
+                              : 'Brouillon';
+                      return (
+                        <tr key={closing.id} className="hover:bg-slate-50">
+                          <td className="px-5 py-2.5 font-mono text-xs">
+                            {closing.reference}
+                            {closing.bankDepositId && (
+                              <span className="ml-1.5 inline-flex items-center gap-0.5 text-[10px] text-teal-700">
+                                <Lock className="w-2.5 h-2.5" /> déposée
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5 text-xs text-slate-900">{closing.courierName}</td>
+                          <td className="px-4 py-2.5 text-right font-mono text-xs">
+                            {formatXOF(closing.expectedXof)}
+                          </td>
+                          <td className="px-4 py-2.5 text-right font-mono text-xs font-semibold">
+                            {formatXOF(closing.countedXof)}
+                          </td>
+                          <td
+                            className={`px-4 py-2.5 text-right font-mono text-xs font-semibold ${
+                              closing.varianceXof === 0 ? 'text-slate-500' : 'text-red-700'
+                            }`}
+                          >
+                            {formatXOF(closing.varianceXof)}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <span className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold ${statusClass}`}>
+                              {statusLabel}
+                            </span>
+                            {closing.varianceReason && (
+                              <p className="text-[10px] text-slate-500 mt-0.5 max-w-[16rem] truncate" title={closing.varianceReason}>
+                                {closing.varianceReason}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-5 py-2.5">
+                            <div className="flex items-center justify-end gap-1.5">
+                              {closing.status === 'PENDING_VALIDATION' && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setValidateTarget(closing);
+                                    setValidateForm({ varianceReason: closing.varianceReason, note: '' });
+                                  }}
+                                  className="px-2.5 py-1 rounded-md bg-teal-700 text-white text-[11px] font-medium hover:bg-teal-800"
+                                >
+                                  Valider
+                                </button>
+                              )}
+                              {closing.status === 'VALIDATED' && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleApproveClosing(closing)}
+                                  className="px-2.5 py-1 rounded-md bg-amber-600 text-white text-[11px] font-medium hover:bg-amber-700"
+                                >
+                                  Approuver l’écart
+                                </button>
+                              )}
+                              {closing.status === 'APPROVED' && (
+                                <span className="text-[11px] text-slate-500">
+                                  {closing.approvedBy ?? '—'}
+                                </span>
+                              )}
+                              {closing.status === 'OPEN' && (
+                                <span className="text-[11px] text-slate-500">soumission livreur</span>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {(zReport?.deposits ?? []).length > 0 && (
+              <div className="px-5 py-2.5 border-t border-slate-100 text-[11px] text-slate-600">
+                Dépôts du jour :{' '}
+                {(zReport?.deposits ?? [])
+                  .map((d) => `${d.reference} — ${formatXOF(d.amountXof)} (${d.bankAccount})`)
+                  .join(' · ')}
+              </div>
+            )}
+          </div>
+
         </div>
       )}
 
@@ -1368,6 +1724,182 @@ export function LogisticsView({
             </button>
             <button type="submit" className="px-4 py-2 rounded-md bg-teal-700 text-white text-xs font-medium hover:bg-teal-800">
               Enregistrer
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={closeOpen} onClose={() => setCloseOpen(false)} title="Clôture de caisse du jour (Z)">
+        <form onSubmit={handlePrepareClosing} className="space-y-4">
+          <p className="text-xs text-slate-600">
+            Comptez les espèces remises par le livreur. L’attendu est le solde de sa caisse ; tout
+            écart devra être justifié avant la validation.
+          </p>
+          <label className="block text-xs font-medium text-slate-700">
+            Livreur *
+            <select
+              required
+              value={closeForm.courierId}
+              onChange={(e) => {
+                const balance = cashPositions.find((p) => p.courierId === e.target.value)?.balanceXof ?? 0;
+                setCloseForm({ ...closeForm, courierId: e.target.value, countedXof: String(balance) });
+              }}
+              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+            >
+              <option value="">— Sélectionner —</option>
+              {cashPositions.map((p) => (
+                <option key={p.courierId} value={p.courierId}>
+                  {p.courierName} — {formatXOF(p.balanceXof)} détenus
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-xs font-medium text-slate-700">
+              Attendu (solde de caisse)
+              <input
+                readOnly
+                value={formatXOF(
+                  cashPositions.find((p) => p.courierId === closeForm.courierId)?.balanceXof ?? 0
+                )}
+                className="mt-1 w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-mono"
+              />
+            </label>
+            <label className="block text-xs font-medium text-slate-700">
+              Compté (espèces remises) *
+              <input
+                required
+                type="number"
+                min={0}
+                value={closeForm.countedXof}
+                onChange={(e) => setCloseForm({ ...closeForm, countedXof: e.target.value })}
+                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+              />
+            </label>
+          </div>
+          {(() => {
+            const expected = cashPositions.find((p) => p.courierId === closeForm.courierId)?.balanceXof ?? 0;
+            const counted = Number(closeForm.countedXof || 0);
+            const variance = counted - expected;
+            return (
+              <div
+                className={`rounded-md px-3 py-2 text-xs ${
+                  variance === 0 ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'
+                }`}
+              >
+                Écart : <span className="font-mono font-semibold">{formatXOF(variance)}</span>
+                {variance === 0 ? ' — caisse équilibrée.' : ' — motif obligatoire ci-dessous.'}
+              </div>
+            );
+          })()}
+          <label className="block text-xs font-medium text-slate-700">
+            Motif de l’écart (obligatoire si écart)
+            <textarea
+              rows={2}
+              value={closeForm.varianceReason}
+              onChange={(e) => setCloseForm({ ...closeForm, varianceReason: e.target.value })}
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              placeholder="Ex. billet égaré, client a payé partiellement…"
+            />
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setCloseOpen(false)}
+              className="px-4 py-2 rounded-md border border-slate-300 text-xs font-medium"
+            >
+              Annuler
+            </button>
+            <button type="submit" className="px-4 py-2 rounded-md bg-teal-700 text-white text-xs font-medium hover:bg-teal-800">
+              Préparer et soumettre
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={validateTarget !== null}
+        onClose={() => setValidateTarget(null)}
+        title={`Validation — ${validateTarget?.reference ?? ''}`}
+      >
+        <form onSubmit={handleValidateClosing} className="space-y-4">
+          <div className="rounded-md bg-slate-50 border border-slate-200 px-3 py-2 text-xs space-y-1">
+            <p>
+              Livreur : <strong>{validateTarget?.courierName}</strong>
+            </p>
+            <p>
+              Attendu {formatXOF(validateTarget?.expectedXof ?? 0)} · compté{' '}
+              {formatXOF(validateTarget?.countedXof ?? 0)} · écart{' '}
+              <span className="font-mono font-semibold">{formatXOF(validateTarget?.varianceXof ?? 0)}</span>
+            </p>
+          </div>
+          <p className="text-xs text-slate-600">
+            La validation enregistre la remise, solde la caisse du livreur et consigne l’écart en
+            ajustement motivé. Un écart non nul reste à approuver par un superviseur.
+          </p>
+          <label className="block text-xs font-medium text-slate-700">
+            Motif de l’écart (si le comptage a évolué)
+            <textarea
+              rows={2}
+              value={validateForm.varianceReason}
+              onChange={(e) => setValidateForm({ ...validateForm, varianceReason: e.target.value })}
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+            />
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setValidateTarget(null)}
+              className="px-4 py-2 rounded-md border border-slate-300 text-xs font-medium"
+            >
+              Annuler
+            </button>
+            <button type="submit" className="px-4 py-2 rounded-md bg-teal-700 text-white text-xs font-medium hover:bg-teal-800">
+              Valider la remise
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={depositOpen} onClose={() => setDepositOpen(false)} title="Dépôt bancaire des remises">
+        <form onSubmit={handleDeposit} className="space-y-4">
+          <div className="rounded-md bg-teal-50 border border-teal-200 px-3 py-2 text-xs text-teal-900">
+            {approvedUndeposited.length} clôture(s) approuvée(s) · total à déposer{' '}
+            <strong className="font-mono">{formatXOF(depositableXof)}</strong> pour le {zDate}. Le montant
+            déposé doit égaler la somme des remises.
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-xs font-medium text-slate-700">
+              Compte bancaire *
+              <input
+                required
+                type="text"
+                value={depositForm.bankAccount}
+                onChange={(e) => setDepositForm({ ...depositForm, bankAccount: e.target.value })}
+                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block text-xs font-medium text-slate-700">
+              Référence bordereau *
+              <input
+                required
+                type="text"
+                value={depositForm.slipReference}
+                onChange={(e) => setDepositForm({ ...depositForm, slipReference: e.target.value })}
+                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+              />
+            </label>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setDepositOpen(false)}
+              className="px-4 py-2 rounded-md border border-slate-300 text-xs font-medium"
+            >
+              Annuler
+            </button>
+            <button type="submit" className="px-4 py-2 rounded-md bg-teal-700 text-white text-xs font-medium hover:bg-teal-800">
+              Enregistrer le dépôt
             </button>
           </div>
         </form>

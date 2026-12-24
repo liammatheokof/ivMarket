@@ -110,3 +110,33 @@ test('migration 008 — caisse livreur : grand livre signé + plafond, non destr
   assert.match(sql, /'cm-' \|\| p\.id \|\| '-collect'/);
   assert.match(sql, /'cm-' \|\| p\.id \|\| '-remit'/);
 });
+
+test('migration 009 — clôtures de caisse (Z) et dépôts bancaires, non destructive', () => {
+  const sql = getMigrationSql('009');
+  assert.ok(sql.length > 1000, 'Expected migration 009 SQL content to be populated');
+
+  // Non destructif et rejouable
+  assert.doesNotMatch(sql, /\bDROP\s+TABLE\b/i);
+  assert.doesNotMatch(sql, /\bTRUNCATE\b/i);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.cash_closings/);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.bank_deposits/);
+
+  // Un seul Z par (livreur, journée) : la clé de non-répétition
+  assert.match(sql, /CREATE UNIQUE INDEX IF NOT EXISTS uq_cash_closings_courier_date/);
+  assert.match(sql, /ON public\.cash_closings\(courier_id, business_date\)/);
+
+  // Statuts contrôlés et écart toujours motivé
+  assert.match(sql, /CHECK \(status IN \('OPEN', 'PENDING_VALIDATION', 'VALIDATED', 'APPROVED'\)\)/);
+  assert.match(sql, /CHECK \(variance_xof = 0 OR length\(btrim\(variance_reason\)\) >= 5\)/);
+
+  // Dépôt : montant strictement positif, clôtures rattachées
+  assert.match(sql, /amount_xof INTEGER NOT NULL CHECK \(amount_xof > 0\)/);
+  assert.match(sql, /closing_ids TEXT\[\]/);
+
+  // RLS : lecture staff/livreur concerné, écriture finance, journée verrouillée immuable
+  assert.match(sql, /ALTER TABLE public\.cash_closings ENABLE ROW LEVEL SECURITY;/);
+  assert.match(sql, /ALTER TABLE public\.bank_deposits ENABLE ROW LEVEL SECURITY;/);
+  assert.match(sql, /courier_id = public\.current_courier_id\(\)/);
+  assert.match(sql, /CREATE POLICY cash_closings_write_finance ON public\.cash_closings/);
+  assert.match(sql, /CREATE POLICY cash_closings_no_update_when_locked ON public\.cash_closings[\s\S]*?USING \(locked_at IS NULL\)/);
+});

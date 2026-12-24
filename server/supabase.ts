@@ -67,6 +67,8 @@ const EXPECTED_TABLES = [
   "supplier_orders",
   "payments",
   "cash_movements",
+  "cash_closings",
+  "bank_deposits",
   "supplier_settlements",
   "expenses",
   "financial_ledger",
@@ -88,10 +90,12 @@ export function getSupabaseClient(): SupabaseClient | null {
 }
 
 export function getMigrationSql(
-  file: "001" | "002" | "003" | "004" | "005" | "006" | "007" | "008" = "001",
+  file: "001" | "002" | "003" | "004" | "005" | "006" | "007" | "008" | "009" = "001",
 ): string {
   const filename =
-    file === "008"
+    file === "009"
+      ? "009_cash_closings_deposits.sql"
+      : file === "008"
       ? "008_courier_cash_register.sql"
       : file === "007"
       ? "007_cash_collections_domain.sql"
@@ -597,6 +601,54 @@ function buildSyncSteps(state: DatabaseState): SyncStep[] {
       })),
     },
     {
+      key: "cashClosings",
+      table: "cash_closings",
+      rows: (state.cashClosings || []).map((c) => ({
+        id: c.id,
+        reference: c.reference,
+        courier_id: c.courierId,
+        courier_name: c.courierName,
+        business_date: c.businessDate,
+        status: c.status,
+        expected_xof: c.expectedXof,
+        counted_xof: c.countedXof,
+        variance_xof: c.varianceXof,
+        variance_reason: c.varianceReason,
+        collected_on_date_xof: c.collectedOnDateXof,
+        movement_ids: c.movementIds,
+        prepared_by: c.preparedBy,
+        prepared_at: c.preparedAt,
+        submitted_by: c.submittedBy,
+        submitted_at: c.submittedAt,
+        validated_by: c.validatedBy,
+        validated_at: c.validatedAt,
+        approved_by: c.approvedBy,
+        approved_at: c.approvedAt,
+        signed_slip_url: c.signedSlipUrl,
+        bank_deposit_id: c.bankDepositId,
+        note: c.note,
+        locked_at: c.lockedAt,
+        created_at: c.createdAt,
+      })),
+    },
+    {
+      key: "bankDeposits",
+      table: "bank_deposits",
+      rows: (state.bankDeposits || []).map((d) => ({
+        id: d.id,
+        reference: d.reference,
+        business_date: d.businessDate,
+        amount_xof: d.amountXof,
+        bank_account: d.bankAccount,
+        slip_reference: d.slipReference,
+        closing_ids: d.closingIds,
+        deposited_by: d.depositedBy,
+        deposited_at: d.depositedAt,
+        note: d.note,
+        created_at: d.createdAt,
+      })),
+    },
+    {
       key: "settlements",
       table: "supplier_settlements",
       rows: state.settlements.map((st) => ({
@@ -716,7 +768,9 @@ export async function syncStateToSupabase(
       const hint =
         step.table === "cash_movements"
           ? " Appliquez la migration 008 (supabase/migrations/008_courier_cash_register.sql)."
-          : "";
+          : step.table === "cash_closings" || step.table === "bank_deposits"
+            ? " Appliquez la migration 009 (supabase/migrations/009_cash_closings_deposits.sql)."
+            : "";
       throw new Error(
         `Erreur synchronisation table ${step.table} : ${error.message}.${hint}`,
       );
@@ -779,6 +833,8 @@ export async function loadStateFromSupabase(): Promise<DatabaseState | null> {
     subRes,
     payRes,
     cashRes,
+    closingRes,
+    depositRes,
     settRes,
     expRes,
     ledRes,
@@ -808,6 +864,17 @@ export async function loadStateFromSupabase(): Promise<DatabaseState | null> {
       .from("cash_movements")
       .select("*")
       .order("occurred_at", { ascending: false })
+      .then((r) => (r.error ? { data: [], error: r.error } : r)),
+    // Tables ajoutées par la migration 009 (tolérées absentes).
+    sb
+      .from("cash_closings")
+      .select("*")
+      .order("business_date", { ascending: false })
+      .then((r) => (r.error ? { data: [], error: r.error } : r)),
+    sb
+      .from("bank_deposits")
+      .select("*")
+      .order("business_date", { ascending: false })
       .then((r) => (r.error ? { data: [], error: r.error } : r)),
     sb
       .from("supplier_settlements")
@@ -1010,6 +1077,46 @@ export async function loadStateFromSupabase(): Promise<DatabaseState | null> {
       history: s.history || [],
       createdAt: s.created_at,
       updatedAt: s.updated_at,
+    })),
+    cashClosings: (closingRes.data || []).map((c) => ({
+      id: c.id,
+      reference: c.reference,
+      courierId: c.courier_id,
+      courierName: c.courier_name,
+      businessDate: String(c.business_date).slice(0, 10),
+      status: c.status,
+      expectedXof: c.expected_xof,
+      countedXof: c.counted_xof,
+      varianceXof: c.variance_xof,
+      varianceReason: c.variance_reason || "",
+      collectedOnDateXof: c.collected_on_date_xof || 0,
+      movementIds: c.movement_ids || [],
+      preparedBy: c.prepared_by,
+      preparedAt: c.prepared_at,
+      submittedBy: c.submitted_by ?? null,
+      submittedAt: c.submitted_at ?? null,
+      validatedBy: c.validated_by ?? null,
+      validatedAt: c.validated_at ?? null,
+      approvedBy: c.approved_by ?? null,
+      approvedAt: c.approved_at ?? null,
+      signedSlipUrl: c.signed_slip_url ?? null,
+      bankDepositId: c.bank_deposit_id ?? null,
+      note: c.note || "",
+      lockedAt: c.locked_at ?? null,
+      createdAt: c.created_at,
+    })),
+    bankDeposits: (depositRes.data || []).map((d) => ({
+      id: d.id,
+      reference: d.reference,
+      businessDate: String(d.business_date).slice(0, 10),
+      amountXof: d.amount_xof,
+      bankAccount: d.bank_account,
+      slipReference: d.slip_reference,
+      closingIds: d.closing_ids || [],
+      depositedBy: d.deposited_by,
+      depositedAt: d.deposited_at,
+      note: d.note || "",
+      createdAt: d.created_at,
     })),
     cashMovements: (cashRes.data || []).map((m) => ({
       id: m.id,

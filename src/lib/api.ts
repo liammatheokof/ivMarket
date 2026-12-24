@@ -1,6 +1,8 @@
 import type {
   AttributionCandidate,
+  BankDeposit,
   Brand,
+  CashClosing,
   CashRegisterOverview,
   DashboardMetrics,
   DatabaseState,
@@ -280,6 +282,23 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
   return data as T;
 }
 
+async function requestText(url: string, options?: RequestInit): Promise<string> {
+  const res = await fetch(url, { ...options, headers: authHeaders(options?.headers) });
+  const text = await res.text();
+  if (res.status === 401 && onUnauthorizedHandler) onUnauthorizedHandler();
+  if (!res.ok) {
+    let message = `Erreur réseau (${res.status})`;
+    try {
+      const parsed = JSON.parse(text) as { error?: string };
+      if (parsed.error) message = parsed.error;
+    } catch {
+      /* réponse non JSON */
+    }
+    throw new Error(message);
+  }
+  return text;
+}
+
 export const api = {
   authStatus: () => request<AuthStatus>('/api/v1/auth/status'),
   authMe: () => request<{ authenticated: boolean; user: AuthUser }>('/api/v1/auth/me'),
@@ -470,6 +489,62 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ cashLimitXof }),
     }),
+  cashClosings: (date?: string, courierId?: string) => {
+    const qs = new URLSearchParams();
+    if (date) qs.set('date', date);
+    if (courierId) qs.set('courierId', courierId);
+    const query = qs.toString();
+    return request<{
+      date: string | null;
+      count: number;
+      closings: CashClosing[];
+      totals: { expectedXof: number; countedXof: number; varianceXof: number };
+    }>(`/api/v1/cash/closings${query ? `?${query}` : ''}`);
+  },
+  prepareCashClosing: (payload: Record<string, unknown>) =>
+    request<CashClosing>('/api/v1/cash/closings', { method: 'POST', body: JSON.stringify(payload) }),
+  submitCashClosing: (id: string, payload: Record<string, unknown> = {}) =>
+    request<CashClosing>(`/api/v1/cash/closings/${id}/submit`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  validateCashClosing: (id: string, payload: Record<string, unknown> = {}) =>
+    request<{
+      closing: CashClosing;
+      adjustmentMovement: { amountXof: number } | null;
+      balanceAfterXof: number;
+      needsSupervisor: boolean;
+    }>(`/api/v1/cash/closings/${id}/validate`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  approveCashClosing: (id: string, payload: Record<string, unknown> = {}) =>
+    request<CashClosing>(`/api/v1/cash/closings/${id}/approve`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  createCashDeposit: (payload: Record<string, unknown>) =>
+    request<BankDeposit>('/api/v1/cash/deposits', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  cashZReport: (date?: string) =>
+    request<{
+      businessDate: string;
+      closings: CashClosing[];
+      deposits: BankDeposit[];
+      totals: {
+        closingsCount: number;
+        expectedXof: number;
+        countedXof: number;
+        varianceXof: number;
+        depositedXof: number;
+        pendingValidationCount: number;
+        openCount: number;
+      };
+    }>(`/api/v1/cash/z-report${date ? `?date=${date}` : ''}`),
+  cashZExportCsv: (date?: string) =>
+    requestText(`/api/v1/cash/closings/export${date ? `?date=${date}` : ''}`),
   updateCashSettings: (staleAfterHours: number) =>
     request('/api/v1/cash/settings', {
       method: 'PATCH',

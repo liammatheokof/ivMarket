@@ -215,3 +215,123 @@ export function upsertRemitMovement(
   state.cashMovements.unshift(movement);
   return movement;
 }
+
+export interface RemittanceAllocation {
+  movements: CashMovement[];
+  markedPayments: number;
+  /** Montant remis qui n'a pas pu être rattaché à un encaissement précis. */
+  unallocatedXof: number;
+  balanceBeforeXof: number;
+  balanceAfterXof: number;
+}
+
+/**
+ * Applique une remise d'espèces : répartit le montant sur les encaissements
+ * détenus (du plus ancien au plus récent) et crée les mouvements `REMIT`
+ * correspondants. Fonction unique utilisée par la remise manuelle (C1) et par la
+ * validation d'une clôture de caisse (C3).
+ */
+/**
+ * Une journée clôturée (clôture approuvée) ne se réécrit pas : toute remise ou
+ * ajustement postérieur est refusé, sinon le Z publié mentirait.
+ */
+export function assertDayNotLocked(
+  state: DatabaseState,
+  courierId: string,
+  businessDate: string
+): void {
+  const closing = (state.cashClosings || []).find(
+    (c) =>
+      c.courierId === courierId &&
+      c.businessDate === businessDate &&
+      c.status === 'APPROVED' &&
+      c.lockedAt != null
+  );
+  if (closing) {
+    throw Object.assign(
+      new Error(
+        `Journée ${businessDate} verrouillée par la clôture ${closing.reference} : aucune écriture de caisse n’est plus autorisée sur cette date.`
+      ),
+      { status: 409 }
+    );
+  }
+}
+
+export function applyRemittance(
+  state: DatabaseState,
+  input: {
+    courierId: string;
+    amountXof: number;
+    reference: string;
+    note: string;
+    actor: string;
+    now: string;
+  }
+): RemittanceAllocation {
+  if (!Array.isArray(state.cashMovements)) state.cashMovements = [];
+  assertDayNotLocked(state, input.courierId, input.now.slice(0, 10));
+  const balanceBeforeXof = courierBalanceXof(state, input.courierId);
+
+  const held = (state.payments || [])
+    .filter((p) => p.courierId === input.courierId && isCashHeld(p))
+    .sort(
+      (a, b) =>
+        new Date(a.collectedAt || a.createdAt).getTime() -
+        new Date(b.collectedAt || b.createdAt).getTime()
+    );
+
+  const movements: CashMovement[] = [];
+  let remaining = input.amountXof;
+  let markedPayments = 0;
+
+  for (const pay of held) {
+    if (remaining <= 0) break;
+    if (pay.collectedAmountXof > remaining) continue;
+    const allocated: CashMovement = {
+      id: `cm-remit-${pay.id}-${Date.parse(input.now)}`,
+      courierId: input.courierId,
+      type: 'REMIT',
+      amountXof: -pay.collectedAmountXof,
+      paymentId: pay.id,
+      orderReference: pay.orderReference,
+      reference: input.reference,
+      note: input.note,
+      actor: input.actor,
+      occurredAt: input.now,
+      createdAt: input.now,
+    };
+    state.cashMovements.unshift(allocated);
+    movements.push(allocated);
+
+    pay.status = 'REMITTED';
+    pay.remittedAt = input.now;
+    remaining -= pay.collectedAmountXof;
+    markedPayments += 1;
+  }
+
+  if (remaining > 0) {
+    const unallocated: CashMovement = {
+      id: `cm-remit-global-${Date.parse(input.now)}-${Math.random().toString(36).slice(2, 6)}`,
+      courierId: input.courierId,
+      type: 'REMIT',
+      amountXof: -remaining,
+      paymentId: null,
+      orderReference: null,
+      reference: input.reference,
+      note: input.note,
+      actor: input.actor,
+      occurredAt: input.now,
+      createdAt: input.now,
+    };
+    state.cashMovements.unshift(unallocated);
+    movements.push(unallocated);
+  }
+
+  return {
+    movements,
+    markedPayments,
+    unallocatedXof: Math.max(0, remaining),
+    balanceBeforeXof,
+    balanceAfterXof: courierBalanceXof(state, input.courierId),
+  };
+}
