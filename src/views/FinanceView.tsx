@@ -8,6 +8,7 @@ import {
   buttonTap,
 } from '../lib/animations.ts';
 import {
+  ACTIVE_PAYMENT_METHODS,
   PAYMENT_METHOD_LABELS,
   formatDateTime,
   formatXOF,
@@ -39,7 +40,7 @@ export function FinanceView({
 
   const [settModalSupplierId, setSettModalSupplierId] = useState<string | null>(null);
   const [settForm, setSettForm] = useState({
-    paymentMethod: 'WAVE' as PaymentMethod,
+    paymentMethod: 'COD' as PaymentMethod,
     paymentReference: '',
     note: '',
   });
@@ -56,7 +57,7 @@ export function FinanceView({
     orderId: '',
     subOrderId: '',
     amountXof: 0,
-    method: 'WAVE' as PaymentMethod,
+    method: 'COD' as PaymentMethod,
     paymentReference: '',
     reason: '',
     markSubOrderRefunded: true,
@@ -163,7 +164,7 @@ export function FinanceView({
       });
       notify('success', `Règlement fournisseur validé (${formatXOF(activeSettGroup.eligibleAmountXof)}).`);
       setSettModalSupplierId(null);
-      setSettForm({ paymentMethod: 'WAVE', paymentReference: '', note: '' });
+      setSettForm({ paymentMethod: 'COD', paymentReference: '', note: '' });
       onRefresh();
     } catch (err) {
       notify('error', (err as Error).message);
@@ -208,7 +209,7 @@ export function FinanceView({
         orderId: '',
         subOrderId: '',
         amountXof: 0,
-        method: 'WAVE',
+        method: 'COD',
         paymentReference: '',
         reason: '',
         markSubOrderRefunded: true,
@@ -350,7 +351,7 @@ export function FinanceView({
                   orderId: first.ord.id,
                   subOrderId: defaultSub?.id || '',
                   amountXof: defaultAmt > 0 ? defaultAmt : first.maxRefundable,
-                  method: first.ord.paymentMethod,
+                  method: 'COD',
                   paymentReference: '',
                   reason: '',
                   markSubOrderRefunded: !!defaultSub && ['RETURNED', 'DISPUTED'].includes(defaultSub.status),
@@ -569,7 +570,7 @@ export function FinanceView({
                       disabled={g.eligibleAmountXof === 0}
                       onClick={() => {
                         setSettModalSupplierId(g.supplierId);
-                        setSettForm({ paymentMethod: 'WAVE', paymentReference: '', note: '' });
+                        setSettForm({ paymentMethod: 'COD', paymentReference: '', note: '' });
                       }}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-teal-700 text-white text-xs font-medium hover:bg-teal-800 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
                     >
@@ -778,7 +779,7 @@ export function FinanceView({
               </label>
             </div>
             <label className="block text-xs font-medium text-slate-700">
-              Référence reçu / transaction Mobile Money *
+              Référence du reçu de caisse *
               <input
                 required
                 type="text"
@@ -831,13 +832,13 @@ export function FinanceView({
                 onChange={(e) => setSettForm({ ...settForm, paymentMethod: e.target.value as PaymentMethod })}
                 className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
               >
-                {Object.entries(PAYMENT_METHOD_LABELS).map(([k, label]) => (
-                  <option key={k} value={k}>{label}</option>
+                {ACTIVE_PAYMENT_METHODS.map((k) => (
+                  <option key={k} value={k}>{PAYMENT_METHOD_LABELS[k]}</option>
                 ))}
               </select>
             </label>
             <label className="block text-xs font-medium text-slate-700">
-              Référence justificatif (Wave / OM / Reçu espèces) *
+              Référence du bordereau / reçu espèces *
               <input
                 required
                 type="text"
@@ -935,7 +936,7 @@ export function FinanceView({
                   orderId: e.target.value,
                   subOrderId: defaultSub?.id || '',
                   amountXof: defaultAmt > 0 ? defaultAmt : picked?.maxRefundable || 0,
-                  method: picked?.ord.paymentMethod || 'WAVE',
+                  method: 'COD',
                   markSubOrderRefunded: !!defaultSub && ['RETURNED', 'DISPUTED'].includes(defaultSub.status),
                 });
               }}
@@ -1006,8 +1007,8 @@ export function FinanceView({
                       onChange={(e) => setRefundForm({ ...refundForm, method: e.target.value as PaymentMethod })}
                       className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
                     >
-                      {Object.entries(PAYMENT_METHOD_LABELS).map(([k, label]) => (
-                        <option key={k} value={k}>{label}</option>
+                      {ACTIVE_PAYMENT_METHODS.map((k) => (
+                        <option key={k} value={k}>{PAYMENT_METHOD_LABELS[k]}</option>
                       ))}
                     </select>
                   </label>
@@ -1016,7 +1017,7 @@ export function FinanceView({
             );
           })()}
           <label className="block text-xs font-medium text-slate-700">
-            Référence justificatif (Wave / OM / Reçu) *
+            Référence du reçu espèces *
             <input
               required
               type="text"

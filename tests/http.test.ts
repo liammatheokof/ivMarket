@@ -8,6 +8,10 @@ import { fileURLToPath } from 'url';
  * Tests d'intégration HTTP — smoke tests de bout en bout.
  * Démarrent le vrai serveur Express (tsx) sur un port libre, puis vérifient
  * les endpoints critiques : santé, boutique publique, protection RBAC (401/403).
+ *
+ * Serveur lancé via `node --import tsx server.ts` (pas `npx tsx`) : `npx`
+ * ajoutait un processus intermédiaire qui survivait au SIGTERM, laissant le
+ * serveur orphelin et bloquant la fin du runner de tests.
  */
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -15,6 +19,25 @@ const PORT = 3997;
 const BASE = `http://127.0.0.1:${PORT}`;
 
 let server: ReturnType<typeof spawn> | null = null;
+
+function startTestServer() {
+  return spawn(process.execPath, ['--import', 'tsx', 'server.ts', '--port', String(PORT)], {
+    cwd: ROOT,
+    env: { ...process.env, LOG_REQUESTS: '0' },
+    stdio: 'ignore',
+  });
+}
+
+async function stopTestServer(child: ReturnType<typeof spawn> | null): Promise<void> {
+  if (!child || child.exitCode !== null || child.killed) return;
+  const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+  child.kill('SIGTERM');
+  const timedOut = await Promise.race([
+    exited.then(() => false),
+    new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 5000)),
+  ]);
+  if (timedOut) child.kill('SIGKILL');
+}
 
 async function waitForServer(timeoutMs = 30000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
@@ -31,16 +54,13 @@ async function waitForServer(timeoutMs = 30000): Promise<void> {
 }
 
 test.before(async () => {
-  server = spawn('npx', ['tsx', 'server.ts', '--port', String(PORT)], {
-    cwd: ROOT,
-    env: { ...process.env, LOG_REQUESTS: '0' },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  server = startTestServer();
   await waitForServer();
 });
 
-test.after(() => {
-  server?.kill('SIGTERM');
+test.after(async () => {
+  await stopTestServer(server);
+  server = null;
 });
 
 test('GET /api/v1/health — répond ok avec devise XOF et fuseau Africa/Abidjan', async () => {

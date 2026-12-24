@@ -47,14 +47,23 @@ Analytics · Administration/AuditLogs · Settings.
 7. **Base** — Supabase PostgreSQL avec RLS sur toutes les tables, RPC `FOR UPDATE`
    pour les opérations concurrentes (attribution, confirmation, annulation, livraison).
 
-## Paiements (§14 de la spec)
+## Paiements — espèces à la livraison (§14 de la spec)
 
-Interface commune `PaymentProvider` (`server/lib/payments/types.ts`) :
-`initializePayment`, `verifyPayment`, `processWebhook`, `verifyWebhookSignature`.
-Chaque opérateur possède son adaptateur ; tant qu'aucune clé n'est configurée,
-seul `SandboxPaymentProvider` est actif (webhook signé HMAC, jamais de faux succès,
-refusé si désactivé). Route de réception : `POST /api/v1/payments/webhooks/:provider`
-(idempotente, vérifie référence + montant en transaction).
+**Décision produit :** encaissement **exclusivement en espèces à la livraison** (COD).
+Aucun Mobile Money, aucune carte, aucun agrégateur, aucun prépaiement
+(voir [PAIEMENTS.md](PAIEMENTS.md)).
+
+- `PaymentMethod` ne contient que `COD` ; les codes historiques
+  (`WAVE`, `ORANGE_MONEY`, `MTN_MOMO`, `MOOV_MONEY`) restent lisibles via
+  `PaymentMethodCode` mais ne peuvent plus être écrits.
+- `enforceCashOnlyPolicy()` (`server/store.ts`) normalise tout état chargé
+  (JSON local ou Supabase) : un seul moyen actif, aucun frais de passerelle.
+- L'ancienne abstraction `PaymentProvider` / `SandboxPaymentProvider` est
+  **archivée** : elle n'est montée que si `PAYMENTS_LEGACY=1` (diagnostic),
+  sinon `/api/v1/payments/*` renvoie 404.
+- L'encaissement est un acte du livreur à la livraison (code à 4 chiffres +
+  reçu) ; la maîtrise du cash (caisse livreur, remise, clôture Z, écarts)
+  constitue le cœur du domaine trésorerie (chantiers C1 à C5).
 
 ## Décisions clés
 

@@ -276,28 +276,9 @@ paymentsWebhookRouter.post(
           });
         }
 
-        const feePct = state.settings.mobileMoneyFeePct[payment.method] || 0;
-        const totalFee = Math.round((result.paidAmountXof * feePct) / 100);
-        if (
-          totalFee > 0 &&
-          !state.ledger.some(
-            (l) => l.entryType === "PAYMENT_FEE" && l.orderId === payment.orderId,
-          )
-        ) {
-          payment.paymentFeeXof = totalFee;
-          state.ledger.unshift({
-            id: generateId("led"),
-            direction: "OUTFLOW",
-            entryType: "PAYMENT_FEE",
-            amountXof: totalFee,
-            reference: `FEE-${payment.orderReference}`,
-            orderId: payment.orderId,
-            supplierId: null,
-            description: `Commission ${payment.method} (${feePct}%) — ${payment.orderReference}`,
-            actor: "Système",
-            createdAt: now,
-          });
-        }
+        // MODE HISTORIQUE (PAYMENTS_LEGACY=1) : plus aucun frais Mobile Money
+        // n'est piloté par les paramètres — le produit encaisse en espèces.
+        payment.paymentFeeXof = 0;
 
         for (const sub of state.subOrders) {
           if (

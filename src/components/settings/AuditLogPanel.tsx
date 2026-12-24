@@ -114,7 +114,7 @@ export function AuditLogPanel({
       }
     }
 
-    // 3. Écarts de rapprochement bancaire / Mobile Money
+    // 3. Écarts de rapprochement caisse / banque
     for (const r of data.reconciliations || []) {
       if (r.status === 'DISCREPANCY' || r.status === 'UNMATCHED') {
         alerts.push({

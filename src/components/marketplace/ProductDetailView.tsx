@@ -222,7 +222,7 @@ export function ProductDetailView({
             </div>
             <div className="flex items-start gap-2.5">
               <ShieldCheck className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0 mt-0.5" />
-              <span>Paiement à la livraison (espèces) ou Mobile Money (Wave, Orange, MTN, Moov).</span>
+              <span>Paiement en espèces à la livraison uniquement — aucun prépaiement demandé.</span>
             </div>
             <div className="flex items-start gap-2.5">
               <RotateCcw className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0 mt-0.5" />

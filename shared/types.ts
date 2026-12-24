@@ -23,12 +23,29 @@ export type SupplierStatus =
   | 'INACTIVE'
   | 'TERMINATED';
 
-export type PaymentMethod =
-  | 'COD'
-  | 'WAVE'
-  | 'ORANGE_MONEY'
-  | 'MTN_MOMO'
-  | 'MOOV_MONEY';
+/**
+ * DÉCISION PRODUIT : la plateforme encaisse **uniquement en espèces à la
+ * livraison** (COD). Aucun Mobile Money, aucune carte, aucun agrégateur.
+ * Voir docs/PAIEMENTS.md.
+ */
+export type PaymentMethod = 'COD';
+
+/**
+ * Moyens de paiement historiques (Mobile Money) : conservés uniquement pour
+ * **lire** les enregistrements déjà stockés (commandes, paiements, remboursements,
+ * rapprochements, règlements). Ils ne sont plus jamais proposés ni acceptés.
+ */
+export type LegacyPaymentMethod = 'WAVE' | 'ORANGE_MONEY' | 'MTN_MOMO' | 'MOOV_MONEY';
+
+/** Code réellement stocké sur un enregistrement (historique inclus). */
+export type PaymentMethodCode = PaymentMethod | LegacyPaymentMethod;
+
+export const LEGACY_PAYMENT_METHODS: readonly LegacyPaymentMethod[] = [
+  'WAVE',
+  'ORANGE_MONEY',
+  'MTN_MOMO',
+  'MOOV_MONEY',
+] as const;
 
 export type PublicationStatus = 'DRAFT' | 'PENDING_REVIEW' | 'PUBLISHED' | 'SUSPENDED' | 'ARCHIVED';
 
@@ -374,7 +391,7 @@ export interface PaymentRecord {
   id: string;
   orderId: string;
   orderReference: string;
-  method: PaymentMethod;
+  method: PaymentMethodCode;
   expectedAmountXof: number;
   collectedAmountXof: number;
   paymentFeeXof: number;
@@ -399,7 +416,7 @@ export interface RefundRecord {
   orderReference: string;
   subOrderId: string | null;
   amountXof: number;
-  method: PaymentMethod;
+  method: PaymentMethodCode;
   paymentReference: string;
   reason: string;
   status: 'PENDING' | 'COMPLETED';
@@ -408,7 +425,7 @@ export interface RefundRecord {
   completedAt: string | null;
 }
 
-export type ReconciliationProvider = PaymentMethod | 'BANK';
+export type ReconciliationProvider = PaymentMethodCode | 'BANK';
 
 export interface ReconciliationRecord {
   id: string;
@@ -432,7 +449,7 @@ export interface Order {
   customerPhone: string;
   commune: string;
   addressLandmark: string;
-  paymentMethod: PaymentMethod;
+  paymentMethod: PaymentMethodCode;
   items: OrderItem[];
   subtotalXof: number;
   deliveryFeeChargedXof: number;
@@ -452,7 +469,7 @@ export interface SupplierSettlement {
   supplierId: string;
   subOrderIds: string[];
   amountXof: number;
-  paymentMethod: PaymentMethod;
+  paymentMethod: PaymentMethodCode;
   paymentReference: string;
   status: 'PENDING_APPROVAL' | 'PAID';
   preparedBy: string;
@@ -790,7 +807,7 @@ export function isSafeCmsUrl(raw: string | undefined | null): boolean {
 export const DEFAULT_MARKETPLACE_CMS: MarketplaceCmsConfig = {
   announcementBar: {
     enabled: false,
-    text: 'Livraison express à Abidjan · Paiement espèces ou Mobile Money à confirmation de stock.',
+    text: 'Livraison express à Abidjan · Paiement en espèces à la livraison, à confirmation de stock.',
     ctaLabel: 'Voir le catalogue',
     ctaTarget: 'catalog',
   },
@@ -914,7 +931,7 @@ export const DEFAULT_MARKETPLACE_CMS: MarketplaceCmsConfig = {
       {
         id: 'feat-payment',
         icon: 'banknote',
-        title: 'Espèces & Mobile Money',
+        title: 'Paiement en espèces',
         description:
           'Réglez en espèces à la livraison (avec monnaie préparée) ou par Wave, Orange Money, MTN MoMo et Moov Money.',
       },
@@ -1078,7 +1095,13 @@ export interface AppSettings {
   defaultAttributionMode: AttributionMode;
   requireHumanValidationBeforeDispatch: boolean;
   defaultStockValidityHours: number;
-  mobileMoneyFeePct: Record<PaymentMethod, number>;
+  /**
+   * Ancien réglage des frais Mobile Money — supprimé du modèle.
+   * Toléré en lecture dans les états JSON existants, nettoyé au chargement
+   * (voir `ensureCatalogDefaults` dans server/store.ts).
+   */
+  mobileMoneyFeePct?: Record<string, number>;
+  /** Seul `['COD']` est valide : les espèces à la livraison. */
   enabledPaymentMethods: PaymentMethod[];
   multiSupplierShippingRule: 'PER_SUBORDER' | 'GROUPED_FLAT';
   returnPolicyDays: number;
@@ -1331,13 +1354,20 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   DISPUTED: 'Litige',
 };
 
-export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
-  COD: 'Paiement à la livraison',
-  WAVE: 'Wave',
-  ORANGE_MONEY: 'Orange Money',
-  MTN_MOMO: 'MTN MoMo',
-  MOOV_MONEY: 'Moov Money',
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethodCode, string> = {
+  COD: 'Espèces à la livraison',
+  WAVE: 'Wave (historique)',
+  ORANGE_MONEY: 'Orange Money (historique)',
+  MTN_MOMO: 'MTN MoMo (historique)',
+  MOOV_MONEY: 'Moov Money (historique)',
 };
+
+/** Le seul moyen de paiement proposé à la vente. */
+export const ACTIVE_PAYMENT_METHODS: readonly PaymentMethod[] = ['COD'] as const;
+
+export function isActivePaymentMethod(value: unknown): value is PaymentMethod {
+  return value === 'COD';
+}
 
 export const ATTRIBUTION_MODE_LABELS: Record<AttributionMode, string> = {
   MANUAL: 'Manuel (recommandé)',

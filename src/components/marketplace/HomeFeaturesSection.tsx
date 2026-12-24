@@ -53,9 +53,9 @@ export function HomeFeaturesSection({
           {
             id: 'feat-payment',
             icon: 'banknote',
-            title: 'Espèces & Mobile Money',
+            title: '100 % espèces à la livraison',
             description:
-              'Réglez en espèces à la livraison (avec monnaie préparée) ou par Wave, Orange Money, MTN MoMo et Moov Money.',
+              'Aucun prépaiement, aucun Mobile Money : vous réglez en espèces au livreur, avec la monnaie préparée sur demande.',
           },
           {
             id: 'feat-returns',

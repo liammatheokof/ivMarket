@@ -241,6 +241,9 @@ test("HTTP: webhook JSON brut signé, idempotence, rejet montant/devise/signatur
       {
         NODE_ENV: "test",
         APP_ENV: "demo",
+        // Mode historique explicitement activé : la plateforme encaisse en
+        // espèces, ces routes ne sont montées que pour l'archéologie des flux.
+        PAYMENTS_LEGACY: "1",
         PAYMENTS_SANDBOX: "true",
         SANDBOX_WEBHOOK_SECRET: secret,
       },

@@ -16,6 +16,7 @@ import { storefrontRouter } from './server/routes/storefront.ts';
 import { usersRouter } from './server/routes/users.ts';
 import { portalsRouter } from './server/routes/portals.ts';
 import { paymentsRouter, paymentsWebhookRouter } from './server/routes/payments.ts';
+import { isPaymentsLegacyEnabled } from './server/lib/payments/index.ts';
 import { proofsRouter } from './server/routes/proofs.ts';
 import { assertProductionSecrets } from './server/lib/env.ts';
 import { startScheduler } from './server/scheduler.ts';
@@ -32,8 +33,13 @@ const trustProxyValue =
       ? Number(trustProxyRaw)
       : 1;
 app.set('trust proxy', trustProxyValue);
-// Webhooks paiement montés AVANT express.json() afin de conserver le corps brut pour HMAC.
-app.use('/api/v1/payments/webhooks', paymentsWebhookRouter);
+// Espèces uniquement : les passerelles de paiement sont archivées. Elles ne sont
+// montées que si PAYMENTS_LEGACY=1 (diagnostic / relecture de flux historiques),
+// voir docs/PAIEMENTS.md. En dehors de ce mode, /payments/* renvoie 404.
+if (isPaymentsLegacyEnabled()) {
+  // Webhooks paiement montés AVANT express.json() afin de conserver le corps brut pour HMAC.
+  app.use('/api/v1/payments/webhooks', paymentsWebhookRouter);
+}
 app.use(express.json({ limit: '5mb' }));
 
 // Monitoring : logging structuré JSON (une ligne par requête API, greppable
@@ -118,7 +124,9 @@ app.use('/api/v1', financeRouter);
 app.use('/api/v1/settings', settingsRouter);
 app.use('/api/v1/users', usersRouter);
 app.use('/api/v1/portals', portalsRouter);
-app.use('/api/v1/payments', paymentsRouter);
+if (isPaymentsLegacyEnabled()) {
+  app.use('/api/v1/payments', paymentsRouter);
+}
 app.use('/api/v1/proofs', proofsRouter);
 
 // Blocage explicite des anciens chemins publics de justificatifs

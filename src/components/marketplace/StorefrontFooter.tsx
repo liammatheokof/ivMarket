@@ -35,7 +35,7 @@ export function StorefrontFooter({
     cmsFooter?.paymentLine1 || 'Espèces à la livraison (COD) avec monnaie préparée sur demande.';
   const paymentLine2 =
     cmsFooter?.paymentLine2 ||
-    'Wave · Orange Money · MTN MoMo · Moov Money après confirmation de stock.';
+    'Aucun prépaiement : vous payez uniquement à la réception du colis.';
   const currencyNote = cmsFooter?.currencyNote || 'Devise unique : FCFA (XOF)';
   const copyright = cmsFooter?.copyright || `© 2026 ${name}. Tous droits réservés.`;
   const bottomNotice =

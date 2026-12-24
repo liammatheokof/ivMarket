@@ -5,6 +5,32 @@ import path from "path";
 import { fileURLToPath } from "url";
 
 /**
+ * Lancement du serveur de test : `node --import tsx server.ts` plutôt que
+ * `npx tsx …`. `npx` insère un processus intermédiaire : le SIGTERM ne touchait
+ * que lui, le vrai serveur restait orphelin sur le port et le runner de tests
+ * ne se terminait jamais (CI bloquée jusqu'au timeout). Ici le serveur tourne
+ * dans le processus enfant direct, donc il est réellement arrêté.
+ */
+function startTestServer(port: number) {
+  return spawn(process.execPath, ["--import", "tsx", "server.ts", "--port", String(port)], {
+    cwd: ROOT,
+    env: { ...process.env, LOG_REQUESTS: "0" },
+    stdio: "ignore",
+  });
+}
+
+async function stopTestServer(child: ReturnType<typeof spawn> | null): Promise<void> {
+  if (!child || child.exitCode !== null || child.killed) return;
+  const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+  child.kill("SIGTERM");
+  const timedOut = await Promise.race([
+    exited.then(() => false),
+    new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 5000)),
+  ]);
+  if (timedOut) child.kill("SIGKILL");
+}
+
+/**
  * E2E boutique — commande invité bout-en-bout via l'API réelle :
  * catalogue public → checkout COD → reçu 201 → suivi de commande.
  * Vérifie aussi l'absence de fuite de données fournisseurs/coûts.
@@ -31,16 +57,13 @@ async function waitForServer(timeoutMs = 30000): Promise<void> {
 }
 
 test.before(async () => {
-  server = spawn("npx", ["tsx", "server.ts", "--port", String(PORT)], {
-    cwd: ROOT,
-    env: { ...process.env, LOG_REQUESTS: "0" },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  server = startTestServer(PORT);
   await waitForServer();
 });
 
-test.after(() => {
-  server?.kill("SIGTERM");
+test.after(async () => {
+  await stopTestServer(server);
+  server = null;
 });
 
 test("Parcours complet — catalogue → commande invité COD → suivi", async () => {

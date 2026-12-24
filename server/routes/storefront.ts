@@ -797,7 +797,9 @@ storefrontRouter.post('/orders', async (req, res) => {
       .min(8, 'Précisez votre quartier et un repère connu (8 caractères minimum).')
       .max(240),
     deliverySlot: z.enum(['ASAP', 'MORNING', 'AFTERNOON', 'EVENING']).optional().default('ASAP'),
-    paymentMethod: z.enum(['COD', 'WAVE', 'ORANGE_MONEY', 'MTN_MOMO', 'MOOV_MONEY']),
+    paymentMethod: z.enum(['COD'], {
+      message: 'Seul le paiement en espèces à la livraison est accepté.',
+    }),
     cashTenderedXof: z.coerce.number().int().min(0).max(2_000_000).nullable().optional(),
     notes: z.string().trim().max(300).optional().default(''),
     acceptDeliveryTerms: z.boolean().refine((v) => v === true, {
@@ -854,7 +856,7 @@ storefrontRouter.post('/orders', async (req, res) => {
       if (!state.settings.enabledPaymentMethods.includes(d.paymentMethod)) {
         throw Object.assign(new Error('Ce mode de paiement n’est pas activé actuellement.'), {
           status: 400,
-          fieldErrors: { paymentMethod: 'Ce mode de paiement est momentanément indisponible.' },
+          fieldErrors: { paymentMethod: 'Seul le paiement en espèces à la livraison est accepté.' },
         });
       }
 
@@ -1033,7 +1035,9 @@ storefrontRouter.post('/orders', async (req, res) => {
         updatedAt: now,
       };
 
-      const paymentFeePct = state.settings.mobileMoneyFeePct[order.paymentMethod] || 0;
+      // Espèces uniquement : aucun frais de passerelle. Les éventuels frais de
+      // caisse/logistique sont traités séparément (chantier C3).
+      const paymentFeePct = 0;
       const payment = {
         id: generateId('pay'),
         orderId,

@@ -42,10 +42,22 @@ Mode `activeDemoRole` réservé au SUPER_ADMIN et désactivable en production.
 - `xlsx` (SheetJS, vulnérable) remplacé par `read-excel-file`/`write-excel-file` —
   `npm audit` : 0 vulnérabilité.
 
+## Encaissement en espèces
+
+- Aucune donnée de paiement (PAN, jeton d'opérateur) n'est stockée : la plateforme
+  n'encaisse pas à distance.
+- Risque principal : **détention de cash** par les livreurs → caisse par livreur,
+  plafond de cash transporté, clôture quotidienne et double validation (chantiers
+  C1 à C3, voir `docs/BACKLOG_DROPSHIPPING.md`).
+- Les passerelles de paiement historiques sont archivées derrière `PAYMENTS_LEGACY=1`
+  et ne sont jamais montées en exploitation ; Sandbox reste interdit en production.
+- Reçus et preuves de livraison sont conservés hors répertoire public et servis par
+  une route authentifiée (`/api/v1/proofs/:filename`).
+
 ## Limites connues & parades
 
 - Rate-limit et idempotence **en mémoire** : mono-instance obligatoire
   (documenté) ; pour scaler, migrer vers Postgres/Redis.
 - `ADMIN_PASSCODE` : secours uniquement, à définir fort ou à retirer en prod.
-- Adaptateurs de paiement réels non configurés : le sandbox refuse tout succès
-  inventé ; les webhooks exigent une signature HMAC valide.
+- Paiement : **espèces uniquement** — aucune intégration Mobile Money/carte n'existe
+  ni n'est prévue ; le mode `PAYMENTS_LEGACY=1` sert uniquement au diagnostic.

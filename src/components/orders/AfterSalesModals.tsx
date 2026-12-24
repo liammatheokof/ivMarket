@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { AlertTriangle, Camera, Loader2 } from 'lucide-react';
 import {
+  ACTIVE_PAYMENT_METHODS,
   DELIVERY_FAILURE_REASON_LABELS,
   DISPUTE_CATEGORY_LABELS,
   PAYMENT_METHOD_LABELS,
@@ -572,7 +573,7 @@ export function QuickRefundModal({
   notify: (type: 'success' | 'error', text: string) => void;
 }) {
   const [amountXof, setAmountXof] = useState(0);
-  const [method, setMethod] = useState<PaymentMethod>('WAVE');
+  const [method, setMethod] = useState<PaymentMethod>('COD');
   const [paymentReference, setPaymentReference] = useState('');
   const [reason, setReason] = useState('');
   const [markSubOrderRefunded, setMarkSubOrderRefunded] = useState(true);
@@ -582,7 +583,7 @@ export function QuickRefundModal({
     if (!ctx) return;
     const lineAmount = ctx.sub.unitPublicPriceXof * ctx.sub.quantity;
     setAmountXof(Math.min(ctx.maxRefundable, lineAmount > 0 ? lineAmount : ctx.maxRefundable));
-    setMethod(ctx.order.paymentMethod);
+    setMethod('COD'); // Espèces uniquement, y compris pour une commande historique.
     setPaymentReference('');
     setReason(ctx.sub.returnInfo?.reason || ctx.sub.disputeInfo?.reason || 'Remboursement suite à retour/litige validé');
     setMarkSubOrderRefunded(true);
@@ -664,14 +665,14 @@ export function QuickRefundModal({
                 onChange={(e) => setMethod(e.target.value as PaymentMethod)}
                 className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
               >
-                {Object.entries(PAYMENT_METHOD_LABELS).map(([k, label]) => (
-                  <option key={k} value={k}>{label}</option>
+                {ACTIVE_PAYMENT_METHODS.map((k) => (
+                  <option key={k} value={k}>{PAYMENT_METHOD_LABELS[k]}</option>
                 ))}
               </select>
             </label>
           </div>
           <label className="block text-xs font-medium text-slate-700">
-            Référence justificatif (Wave / OM / Reçu) *
+            Référence du reçu espèces *
             <input
               required
               type="text"

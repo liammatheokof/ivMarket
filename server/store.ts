@@ -69,7 +69,24 @@ function slugifyBrand(name: string): string {
     .replace(/(^-|-$)/g, "");
 }
 
+/**
+ * Politique produit « espèces uniquement » (docs/PAIEMENTS.md).
+ * Normalise les états existants, qu'ils viennent de data/store.json ou de
+ * Supabase : un seul moyen de paiement actif, aucun frais Mobile Money.
+ * Les enregistrements historiques (paiements, commandes, remboursements)
+ * restent lisibles — seul le paramétrage est verrouillé.
+ */
+function enforceCashOnlyPolicy(state: DatabaseState): void {
+  if (!state.settings) return;
+  delete state.settings.mobileMoneyFeePct;
+  state.settings.enabledPaymentMethods = ['COD'];
+  for (const supplier of state.suppliers || []) {
+    supplier.paymentMethods = ['COD'];
+  }
+}
+
 function ensureCatalogDefaults(state: DatabaseState): DatabaseState {
+  enforceCashOnlyPolicy(state);
   if (!Array.isArray(state.brands)) {
     state.brands = [];
   }

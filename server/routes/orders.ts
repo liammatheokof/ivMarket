@@ -18,7 +18,9 @@ ordersRouter.post('/orders', requirePermission('orders'), async (req, res) => {
     customerPhone: z.string().min(8).max(30),
     commune: z.string().min(2).max(60),
     addressLandmark: z.string().min(4).max(240),
-    paymentMethod: z.enum(['COD', 'WAVE', 'ORANGE_MONEY', 'MTN_MOMO', 'MOOV_MONEY']),
+    paymentMethod: z.enum(['COD'], {
+      message: 'Seul le paiement en espèces à la livraison est accepté.',
+    }),
     items: z
       .array(
         z.object({
@@ -164,7 +166,8 @@ ordersRouter.post('/orders', requirePermission('orders'), async (req, res) => {
         updatedAt: now,
       };
 
-      const paymentFeePct = state.settings.mobileMoneyFeePct[order.paymentMethod] || 0;
+      // Espèces uniquement : aucun frais de passerelle.
+      const paymentFeePct = 0;
       const payment = {
         id: generateId('pay'),
         orderId,
@@ -174,17 +177,14 @@ ordersRouter.post('/orders', requirePermission('orders'), async (req, res) => {
         collectedAmountXof: 0,
         paymentFeeXof: Math.round((totalCustomerXof * paymentFeePct) / 100),
         varianceXof: -totalCustomerXof,
-        collectorName: order.paymentMethod === 'COD' ? 'À assigner' : `Passerelle ${order.paymentMethod}`,
+        collectorName: 'À assigner',
         courierId: null,
         reference: `${order.paymentMethod}-${orderNum}`,
         status: 'PENDING' as const,
         collectedAt: null,
         remittedAt: null,
         verifiedBy: null,
-        note:
-          order.paymentMethod === 'COD'
-            ? 'Paiement attendu à la livraison.'
-            : 'Paiement Mobile Money en attente de confirmation.',
+        note: 'Paiement en espèces attendu à la livraison.',
         createdAt: now,
       };
 

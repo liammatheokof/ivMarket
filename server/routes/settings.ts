@@ -13,7 +13,8 @@ import { isProductionMode } from '../lib/env.ts';
 
 export const settingsRouter = express.Router();
 
-const PAYMENT_METHODS = ['COD', 'WAVE', 'ORANGE_MONEY', 'MTN_MOMO', 'MOOV_MONEY'] as const;
+// Espèces uniquement : un seul moyen de paiement peut être activé.
+const PAYMENT_METHODS = ['COD'] as const;
 
 const safeUrlSchema = z
   .string()
@@ -194,16 +195,9 @@ const settingsPatchSchema = z.object({
   defaultStockValidityHours: z.coerce.number().int().min(1).max(720).optional(),
   multiSupplierShippingRule: z.enum(['PER_SUBORDER', 'GROUPED_FLAT']).optional(),
   returnPolicyDays: z.coerce.number().int().min(0).max(90).optional(),
-  enabledPaymentMethods: z.array(z.enum(PAYMENT_METHODS)).min(1).optional(),
-  mobileMoneyFeePct: z
-    .object({
-      COD: z.coerce.number().min(0).max(20).optional(),
-      WAVE: z.coerce.number().min(0).max(20).optional(),
-      ORANGE_MONEY: z.coerce.number().min(0).max(20).optional(),
-      MTN_MOMO: z.coerce.number().min(0).max(20).optional(),
-      MOOV_MONEY: z.coerce.number().min(0).max(20).optional(),
-    })
-    .optional(),
+  enabledPaymentMethods: z.array(z.enum(PAYMENT_METHODS)).min(1).max(1).optional(),
+  // `mobileMoneyFeePct` n'existe plus : les clés inconnues sont ignorées
+  // volontairement pour ne pas casser un client plus ancien.
   activeDemoRole: z
     .enum([
       'SUPER_ADMIN',
@@ -297,19 +291,7 @@ settingsRouter.patch('/', requirePermission('settings', { useRealRoleOnly: true 
         state.settings.enabledPaymentMethods = nextMethods;
       }
     }
-    if (d.mobileMoneyFeePct !== undefined) {
-      const prevFees = JSON.stringify(state.settings.mobileMoneyFeePct);
-      for (const m of PAYMENT_METHODS) {
-        const val = d.mobileMoneyFeePct[m];
-        if (val !== undefined) {
-          state.settings.mobileMoneyFeePct[m] = Math.round(val * 100) / 100;
-        }
-      }
-      const nextFees = JSON.stringify(state.settings.mobileMoneyFeePct);
-      if (prevFees !== nextFees) {
-        changes.push({ label: 'Frais paiement (%)', before: prevFees, after: nextFees });
-      }
-    }
+    // Espèces uniquement : plus aucun frais Mobile Money à piloter.
     if (d.activeDemoRole !== undefined && d.activeDemoRole !== state.settings.activeDemoRole) {
       if (isProductionMode()) {
         throw Object.assign(new Error('Changement de rôle simulé désactivé en production.'), { status: 403 });

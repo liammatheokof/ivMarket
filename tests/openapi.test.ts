@@ -20,6 +20,9 @@ const ROUTER_PREFIXES: Record<string, string> = {
   settingsRouter: '/settings',
   usersRouter: '/users',
   portalsRouter: '/portals',
+  proofsRouter: '/proofs',
+  paymentsRouter: '/payments',
+  paymentsWebhookRouter: '/payments/webhooks',
 };
 
 function collectActualOperations(): string[] {
@@ -27,9 +30,12 @@ function collectActualOperations(): string[] {
   const operations = new Set<string>();
   for (const file of readdirSync(routesDir).filter((name) => name.endsWith('.ts')).sort()) {
     const source = readFileSync(join(routesDir, file), 'utf8');
-    const pattern = /(\w+Router)\.(get|post|patch|put|delete)\('([^']*)'/g;
+    // Déclarations mono-ligne comme multi-ligne, quotes simples ou doubles :
+    // ignorer l'une de ces formes laissait des handlers invisibles au test
+    // anti-dérive (c'était le cas de server/routes/payments.ts).
+    const pattern = /(\w+Router)\.(get|post|patch|put|delete)\(\s*(['"])([^'"]*)\3/g;
     for (const match of source.matchAll(pattern)) {
-      const [, routerVar, method, routePath] = match as unknown as [string, string, HttpMethod, string];
+      const [, routerVar, method, , routePath] = match as unknown as [string, string, HttpMethod, string, string];
       const prefix = ROUTER_PREFIXES[routerVar] ?? '';
       const suffix = routePath === '/' ? '' : routePath;
       const fullPath = `${prefix}${suffix}`.replace(/:([A-Za-z0-9_]+)/g, '{$1}');

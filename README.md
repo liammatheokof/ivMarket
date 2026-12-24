@@ -1,8 +1,9 @@
 # ivMarket (BabiSource) — Marketplace multi-fournisseurs pour la Côte d'Ivoire
 
 Plateforme e-commerce multi-fournisseurs complète : boutique publique, back-office
-administrateur, portail fournisseur et portail livreur, avec paiement à la livraison
-et Mobile Money (Wave, Orange Money, MTN MoMo, Moov Money), montants en FCFA entiers.
+administrateur, portail fournisseur et portail livreur. **Paiement en espèces à la
+livraison uniquement** (aucun Mobile Money, aucune carte — voir
+[docs/PAIEMENTS.md](docs/PAIEMENTS.md)), montants en FCFA entiers.
 
 ## Démarrage rapide
 
@@ -19,7 +20,7 @@ Scripts disponibles :
 | `npm run build` | Build de production Vite dans `dist/` |
 | `npm start` | Sert le build de production (`NODE_ENV=production` exigé, voir `.env.example`) |
 | `npm run lint` | Vérification TypeScript (`tsc --noEmit`, `strict: true`) |
-| `npm test` | Tests métier + paiements + drift OpenAPI (22 tests) |
+| `npm test` | Tests métier + cash only + drift OpenAPI (48 tests) |
 | `npm run preview` | Prévisualisation du build |
 
 ## Surfaces applicatives
@@ -46,7 +47,9 @@ Copier `.env.example` vers `.env`. Variables principales :
 - `SESSION_SECRET`, `CUSTOMER_SESSION_SECRET` — **obligatoires en production**
 - `ADMIN_PASSCODE` — secours local (optionnel)
 - `SUPABASE_SERVICE_ROLE_KEY`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`
-- `PAYMENTS_SANDBOX`, `SANDBOX_WEBHOOK_SECRET` — adaptateur de paiement Sandbox
+- `PAYMENTS_LEGACY`, `PAYMENTS_SANDBOX`, `SANDBOX_WEBHOOK_SECRET` — **mode historique archivé**,
+  uniquement pour rejouer d'anciens flux de paiement (désactivé par défaut ; les espèces sont
+  le seul moyen d'encaissement)
 
 En production, le serveur **refuse de démarrer** sans secrets de session
 (`assertProductionSecrets`) et applique Helmet/CSP.
@@ -54,7 +57,7 @@ En production, le serveur **refuse de démarrer** sans secrets de session
 ## Base de données
 
 Double mode : stockage JSON local (développement/démo) ou Supabase PostgreSQL
-(source de vérité cible). Migrations `supabase/migrations/001 → 005` à appliquer
+(source de vérité cible). Migrations `supabase/migrations/001 → 006` à appliquer
 dans l'ordre ; état de santé sur `GET /api/v1/health` (`supabaseActive: true`).
 
 ## Tests
@@ -63,6 +66,8 @@ dans l'ordre ; état de santé sur `GET /api/v1/health` (`supabaseActive: true`)
 npm test
 ```
 
-22 tests : 7 scénarios métier de bout en bout (attribution, sous-commandes, COD,
-RBAC, SAV), 8 tests spreadsheet, 4 tests OpenAPI (anti-dérive), 4 tests paiements
-(adaptateur Sandbox : initiation, signature de webhook, idempotence, montants).
+48 tests : 7 scénarios métier de bout en bout (attribution, sous-commandes, COD, RBAC, SAV),
+7 tests **cash only** (verrouillage de la décision espèces : modèle, seed, normalisation,
+checkout, routes archivées), 8 tests spreadsheet, 6 tests HTTP, 4 tests preuves de livraison,
+3 tests E2E boutique, 3 tests OpenAPI (anti-dérive), 3 tests d'authentification, 6 tests
+paiements historiques (Sandbox en mode `PAYMENTS_LEGACY`) et 1 test de migrations.

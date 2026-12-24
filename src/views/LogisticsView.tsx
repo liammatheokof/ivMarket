@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { Plus, Phone, Download, Truck, MapPin, Clock, CheckCircle2, Wallet } from 'lucide-react';
-import { PAYMENT_METHOD_LABELS, formatXOF, type PaymentMethod } from '../../shared/types.ts';
+import { PAYMENT_METHOD_LABELS, formatXOF, type PaymentMethodCode } from '../../shared/types.ts';
 import { api, type BootstrapPayload } from '../lib/api.ts';
 import { Modal } from '../components/ModalDrawer.tsx';
 import { OrderStatusText } from '../components/StatusText.tsx';
@@ -166,8 +166,8 @@ export function LogisticsView({
 
   const costsByPayment = useMemo(() => {
     const map = new Map<
-      PaymentMethod,
-      { method: PaymentMethod; orders: number; chargedXof: number; borneXof: number }
+      PaymentMethodCode,
+      { method: PaymentMethodCode; orders: number; chargedXof: number; borneXof: number }
     >();
     for (const o of data.orders) {
       const cur = map.get(o.paymentMethod) || {

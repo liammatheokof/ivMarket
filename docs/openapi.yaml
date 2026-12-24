@@ -34,6 +34,8 @@ tags:
     description: Portails fournisseur et livreur à isolation stricte par rôle
   - name: Boutique
     description: Catalogue public, panier, compte client, commandes et avis
+  - name: Justificatifs
+    description: Distribution authentifiée des preuves de livraison, retours et litiges
 security:
   - bearerAuth: []
 components:
@@ -117,7 +119,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: ['001', '002', '003', '004', '005']
+            enum: ['001', '002', '003', '004', '005', '006']
             default: '001'
       responses:
         '200':
@@ -1695,3 +1697,154 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /proofs/{filename}:
+    parameters:
+      - name: filename
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Justificatifs]
+      operationId: getPrivateProof
+      summary: Justificatif privé (preuve de livraison, retour, litige) — accès authentifié et isolé par rôle
+      description: >-
+        Sert un fichier stocké hors du répertoire public (data/private-proofs).
+        L'accès est vérifié par `authorizeProofAccess` : SUPER_ADMIN/ADMIN voient
+        tout, le livreur uniquement ses propres preuves, le fournisseur uniquement
+        les retours/litiges de ses sous-commandes. Réponses non cachées
+        (Cache-Control private, no-store) et nosniff.
+      responses:
+        '200':
+          description: Fichier binaire (image ou PDF) en pièce jointe inline
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: private, no-store, max-age=0
+            X-Content-Type-Options:
+              schema:
+                type: string
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /payments/providers:
+    get:
+      tags: [Finance]
+      operationId: listPaymentProviders
+      deprecated: true
+      summary: '[ARCHIVÉ] Fournisseurs de paiement connus et disponibilité'
+      description: >-
+        Route non montée par défaut : la plateforme encaisse **uniquement en
+        espèces à la livraison** (docs/PAIEMENTS.md). Elle n'existe que si
+        `PAYMENTS_LEGACY=1` (diagnostic de flux historiques) ; sinon l'API
+        répond 404. Quand elle est montée, tous les opérateurs restent
+        UNAVAILABLE hors Sandbox de test.
+      responses:
+        '200':
+          description: Liste des fournisseurs et de leur disponibilité
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  providers:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          enum: [SANDBOX, WAVE, ORANGE_MONEY, MTN_MOMO, MOOV_MONEY, CARD]
+                        mode:
+                          type: string
+                          enum: [SANDBOX, LIVE, UNAVAILABLE]
+                        available:
+                          type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /payments/webhooks/{provider}:
+    parameters:
+      - name: provider
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [SANDBOX, WAVE, ORANGE_MONEY, MTN_MOMO, MOOV_MONEY, CARD]
+    post:
+      tags: [Finance]
+      operationId: receivePaymentWebhook
+      deprecated: true
+      security: []
+      summary: '[ARCHIVÉ] Réception d''un webhook opérateur (signature HMAC vérifiée)'
+      description: >-
+        Route non montée par défaut (404) : la plateforme encaisse **uniquement en
+        espèces à la livraison** (docs/PAIEMENTS.md). Disponible seulement avec
+        `PAYMENTS_LEGACY=1`, pour rejouer un flux historique. Route montée avant
+        `express.json()` : le corps brut (≤ 256 Ko) est
+        conservé pour la vérification de signature (`x-sandbox-signature`,
+        horodatage ±5 min si `x-sandbox-timestamp` est fourni). Traitement
+        idempotent sur `eventId`, contrôle strict de la devise (XOF) et du
+        montant, écriture au grand livre dans la même transaction. Aucun succès
+        de paiement n'est jamais déduit d'une simple initiation.
+      requestBody:
+        required: true
+        description: Corps brut signé par l'opérateur (JSON, non parsé par Express)
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                eventId:
+                  type: string
+                reference:
+                  type: string
+                amountXof:
+                  type: integer
+                currency:
+                  type: string
+                  example: XOF
+                status:
+                  type: string
+                  enum: [CONFIRMED, PENDING, FAILED, EXPIRED, CANCELLED]
+      responses:
+        '200':
+          description: Webhook accepté (y compris rejeu idempotent déjà traité)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: Fournisseur de paiement inconnu
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Fournisseur connu mais non configuré (credentials externes absents)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'

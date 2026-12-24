@@ -27,13 +27,10 @@ interface PreviewRow extends ParsedStatementRow {
   currentPaymentStatus: string | null;
 }
 
+/** Espèces uniquement : on rapproche la caisse (COD) ou le dépôt bancaire. */
 const PROVIDER_OPTIONS: Array<{ value: ReconciliationProvider; label: string }> = [
-  { value: 'WAVE', label: 'Relevé Wave Business' },
-  { value: 'ORANGE_MONEY', label: 'Relevé Orange Money' },
-  { value: 'MTN_MOMO', label: 'Relevé MTN MoMo' },
-  { value: 'MOOV_MONEY', label: 'Relevé Moov Money' },
-  { value: 'BANK', label: 'Relevé bancaire' },
-  { value: 'COD', label: 'Bordereau espèces COD' },
+  { value: 'COD', label: 'Bordereau espèces / clôture de caisse' },
+  { value: 'BANK', label: 'Relevé bancaire (dépôt des remises)' },
 ];
 
 export function ReconciliationPanel({
@@ -45,7 +42,7 @@ export function ReconciliationPanel({
   onConfirmed: () => void;
   notify: (type: 'success' | 'error', text: string) => void;
 }) {
-  const [provider, setProvider] = useState<ReconciliationProvider>('WAVE');
+  const [provider, setProvider] = useState<ReconciliationProvider>('COD');
   const [preview, setPreview] = useState<{
     summary: { total: number; matched: number; discrepancy: number; unmatched: number; duplicates: number };
     rows: PreviewRow[];
@@ -178,7 +175,7 @@ export function ReconciliationPanel({
               Rapprochement réel par import de relevé (aucune simulation)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Importez un fichier CSV ou Excel exporté depuis Wave, Orange Money, MTN MoMo, Moov Money ou votre banque pour pointer les encaissements réels.
+              Importez le bordereau de caisse (CSV/Excel) ou le relevé bancaire des dépôts pour pointer les encaissements réels.
             </p>
           </div>
           <button

@@ -10,15 +10,14 @@ import {
   ScrollText,
   Save,
   GitBranch,
+  Banknote,
 } from 'lucide-react';
 import {
   ATTRIBUTION_MODE_LABELS,
   DEFAULT_ATTRIBUTION_RULES,
-  PAYMENT_METHOD_LABELS,
   type AttributionMode,
   type AttributionRules,
   type AttributionWeights,
-  type PaymentMethod,
   type RoleCode,
 } from '../../shared/types.ts';
 import { api, type BootstrapPayload } from '../lib/api.ts';
@@ -57,14 +56,6 @@ const WEIGHT_PRESETS: Array<{ label: string; desc: string; weights: AttributionW
     desc: 'Rentabilité',
     weights: { stock: 25, reliability: 20, priority: 10, delay: 10, zone: 5, margin: 30 },
   },
-];
-
-const ALL_PAYMENT_METHODS: PaymentMethod[] = [
-  'COD',
-  'WAVE',
-  'ORANGE_MONEY',
-  'MTN_MOMO',
-  'MOOV_MONEY',
 ];
 
 export function SettingsView({
@@ -168,24 +159,10 @@ export function SettingsView({
     }
   };
 
-  const handleTogglePaymentMethod = (method: PaymentMethod) => {
-    const exists = settings.enabledPaymentMethods.includes(method);
-    if (exists && settings.enabledPaymentMethods.length <= 1) {
-      notify('error', 'Au moins un moyen de paiement doit rester actif.');
-      return;
-    }
-    const next = exists
-      ? settings.enabledPaymentMethods.filter((m) => m !== method)
-      : [...settings.enabledPaymentMethods, method];
-    setSettings({ ...settings, enabledPaymentMethods: next });
-  };
-
   const handleSavePlatformAndPayments = () => {
     handleSave({
       platformName: settings.platformName.trim(),
       returnPolicyDays: Number(settings.returnPolicyDays),
-      enabledPaymentMethods: settings.enabledPaymentMethods,
-      mobileMoneyFeePct: settings.mobileMoneyFeePct,
     });
   };
 
@@ -428,15 +405,16 @@ export function SettingsView({
             </div>
           </div>
 
-          {/* Moyens de paiement & frais Mobile Money */}
+          {/* Politique d'encaissement — espèces uniquement */}
           <div className="bg-white border border-slate-300/80 rounded-xl p-5 shadow-[0_12px_34px_-12px_rgba(15,23,42,0.18),0_3px_10px_-3px_rgba(15,23,42,0.08)] hover:shadow-[0_22px_50px_-14px_rgba(15,23,42,0.25)] hover:border-teal-400/60 transition-all duration-200 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Moyens de paiement & frais par transaction (%)
+                  Politique d'encaissement — espèces à la livraison
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Activez les canaux acceptés au checkout et ajustez les frais Mobile Money pris en compte dans le résultat opérationnel.
+                  Décision produit verrouillée : la plateforme n'accepte que les espèces,
+                  encaissées par le livreur à la remise du colis.
                 </p>
               </div>
               <button
@@ -450,49 +428,21 @@ export function SettingsView({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-              {ALL_PAYMENT_METHODS.map((method) => {
-                const enabled = settings.enabledPaymentMethods.includes(method);
-                const feeValue = settings.mobileMoneyFeePct[method] ?? 0;
-                return (
-                  <div
-                    key={method}
-                    className={`rounded-md border p-3.5 space-y-3 transition-colors ${
-                      enabled ? 'border-teal-700/60 bg-teal-50/20' : 'border-slate-200 bg-slate-50/60'
-                    }`}
-                  >
-                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-900 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={enabled}
-                        onChange={() => handleTogglePaymentMethod(method)}
-                      />
-                      <span>{PAYMENT_METHOD_LABELS[method]}</span>
-                    </label>
-                    <label className="block text-[11px] text-slate-600">
-                      Frais (%)
-                      <input
-                        type="number"
-                        step="0.1"
-                        min={0}
-                        max={20}
-                        value={feeValue}
-                        onChange={(e) => {
-                          const nextVal = Number(e.target.value);
-                          setSettings({
-                            ...settings,
-                            mobileMoneyFeePct: {
-                              ...settings.mobileMoneyFeePct,
-                              [method]: Number.isFinite(nextVal) ? nextVal : 0,
-                            },
-                          });
-                        }}
-                        className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono"
-                      />
-                    </label>
-                  </div>
-                );
-              })}
+            <div className="rounded-md border border-teal-700/40 bg-teal-50/30 p-4">
+              <div className="flex items-start gap-3">
+                <Banknote className="w-5 h-5 text-teal-700 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold text-slate-900">
+                    Espèces à la livraison (COD) — seul moyen actif
+                  </p>
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                    Aucun frais de passerelle n'est appliqué. Les éventuels frais de caisse
+                    (manipulation, remise, écart) relèvent du module de trésorerie, pas du
+                    prix client. Les anciens enregistrements Mobile Money restent consultables
+                    en lecture seule, mais ne peuvent plus être sélectionnés ni créés.
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
 

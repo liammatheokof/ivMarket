@@ -758,7 +758,6 @@ export function CheckoutView({
               <div className="space-y-2.5">
                 {orderedMethods.map((m) => {
                   const selected = paymentMethod === m;
-                  const isCod = m === 'COD';
                   return (
                     <button
                       key={m}
@@ -777,16 +776,13 @@ export function CheckoutView({
                       <div>
                         <p className="text-sm font-semibold text-slate-900 dark:text-neutral-100">
                           {PAYMENT_METHOD_LABELS[m]}
-                          {isCod && (
-                            <span className="ml-2 text-[11px] font-medium text-teal-800 dark:text-teal-400">
-                              Recommandé
-                            </span>
-                          )}
+                          <span className="ml-2 text-[11px] font-medium text-teal-800 dark:text-teal-400">
+                            Seul mode disponible
+                          </span>
                         </p>
                         <p className="text-xs text-slate-600 dark:text-neutral-400 mt-0.5">
-                          {isCod
-                            ? 'Payez en espèces directement au livreur après vérification de votre colis.'
-                            : 'Aucun débit immédiat : les instructions vous sont transmises après confirmation de stock.'}
+                          Payez en espèces directement au livreur après vérification de votre colis.
+                          Aucun prépaiement, aucun Mobile Money.
                         </p>
                       </div>
                       <span

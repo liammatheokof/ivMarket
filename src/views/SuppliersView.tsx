@@ -9,7 +9,6 @@ import {
 } from '../lib/animations.ts';
 import {
   OPERATING_MODE_LABELS,
-  PAYMENT_METHOD_LABELS,
   formatDateTime,
   formatXOF,
   type PaymentMethod,
@@ -65,7 +64,7 @@ export function SuppliersView({
     status: 'ACTIVE' as SupplierStatus,
     preparationDelayHours: 3,
     categoryIds: ['cat-acc'] as string[],
-    paymentMethods: ['COD', 'WAVE'] as PaymentMethod[],
+    paymentMethods: ['COD'] as PaymentMethod[],
     paymentAccountRef: '',
     commercialTerms: '',
     hasContract: false,
@@ -120,7 +119,7 @@ export function SuppliersView({
         status: 'ACTIVE',
         preparationDelayHours: 3,
         categoryIds: ['cat-acc'],
-        paymentMethods: ['COD', 'WAVE'],
+        paymentMethods: ['COD'],
         paymentAccountRef: '',
         commercialTerms: '',
         hasContract: false,
@@ -643,12 +642,12 @@ export function SuppliersView({
               />
             </label>
             <label className="block text-xs font-medium text-slate-700">
-              Compte de règlement (Wave / OM / Espèces)
+              Compte / caisse de règlement (espèces)
               <input
                 type="text"
                 value={form.paymentAccountRef}
                 onChange={(e) => setForm({ ...form, paymentAccountRef: e.target.value })}
-                placeholder="Ex: Wave 07 08 42 15 90"
+                placeholder="Ex: Caisse plateforme — Abidjan"
                 className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
               />
             </label>
@@ -675,22 +674,13 @@ export function SuppliersView({
           </div>
 
           <div className="space-y-2">
-            <p className="text-xs font-medium text-slate-700">Modes de règlement acceptés</p>
-            <div className="flex flex-wrap gap-2">
-              {(['COD', 'WAVE', 'ORANGE_MONEY', 'MTN_MOMO', 'MOOV_MONEY'] as PaymentMethod[]).map((pm) => (
-                <button
-                  key={pm}
-                  type="button"
-                  onClick={() => setForm({ ...form, paymentMethods: toggleArrayItem(form.paymentMethods, pm) })}
-                  className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
-                    form.paymentMethods.includes(pm)
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : 'border-slate-300 bg-white text-slate-600'
-                  }`}
-                >
-                  {PAYMENT_METHOD_LABELS[pm]}
-                </button>
-              ))}
+            <p className="text-xs font-medium text-slate-700">Mode de règlement fournisseur</p>
+            <div className="rounded-md border border-teal-700/40 bg-teal-50/30 px-3 py-2">
+              <p className="text-xs font-medium text-slate-900">Espèces — caisse plateforme</p>
+              <p className="text-[11px] text-slate-600 mt-0.5">
+                Seul mode disponible : le fournisseur est réglé en espèces contre bordereau signé,
+                après encaissement client.
+              </p>
             </div>
           </div>
 

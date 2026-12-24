@@ -14,8 +14,13 @@ import { requirePermission } from '../middleware/auth.ts';
 
 export const financeExtrasRouter = express.Router();
 
-const PAYMENT_METHODS = ['COD', 'WAVE', 'ORANGE_MONEY', 'MTN_MOMO', 'MOOV_MONEY'] as const;
-const RECON_PROVIDERS = ['WAVE', 'ORANGE_MONEY', 'MTN_MOMO', 'MOOV_MONEY', 'BANK', 'COD'] as const;
+/**
+ * Espèces uniquement : les remboursements se font en cash et les rapprochements
+ * concernent la caisse (COD) ou le dépôt bancaire (BANK). Les anciens moyens
+ * Mobile Money ne sont plus acceptés en écriture (lecture historique conservée).
+ */
+const PAYMENT_METHODS = ['COD'] as const;
+const RECON_PROVIDERS = ['COD', 'BANK'] as const;
 
 // 1. Remboursements clients (strictement plafonnés au montant réellement encaissé)
 financeExtrasRouter.post('/refunds', requirePermission('finance'), async (req, res) => {
@@ -332,26 +337,8 @@ financeExtrasRouter.post('/reconciliations/confirm', requirePermission('finance'
                 actor: req.auth!.displayName,
                 createdAt: now,
               });
-              const feePct = state.settings.mobileMoneyFeePct[pay.method] || 0;
-              const totalFee = Math.round((pay.collectedAmountXof * feePct) / 100);
-              if (
-                totalFee > 0 &&
-                !state.ledger.some((l) => l.entryType === 'PAYMENT_FEE' && l.orderId === pay.orderId)
-              ) {
-                pay.paymentFeeXof = totalFee;
-                state.ledger.unshift({
-                  id: generateId('led'),
-                  direction: 'OUTFLOW',
-                  entryType: 'PAYMENT_FEE',
-                  amountXof: totalFee,
-                  reference: `FEE-${pay.orderReference}`,
-                  orderId: pay.orderId,
-                  supplierId: null,
-                  description: `Commission ${pay.method} (${feePct}%) — ${pay.orderReference}`,
-                  actor: 'Système',
-                  createdAt: now,
-                });
-              }
+              // Espèces uniquement : aucun frais de passerelle.
+              pay.paymentFeeXof = 0;
             }
 
             if (pay.status === 'REMITTED') {
