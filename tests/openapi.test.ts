@@ -23,6 +23,8 @@ const ROUTER_PREFIXES: Record<string, string> = {
   proofsRouter: '/proofs',
   paymentsRouter: '/payments',
   paymentsWebhookRouter: '/payments/webhooks',
+  receiptsRouter: '/receipts',
+  receiptsPublicRouter: '/public/receipts',
 };
 
 function collectActualOperations(): string[] {

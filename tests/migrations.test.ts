@@ -161,3 +161,29 @@ test('migration 010 — garde-fous caisse livreur (fonds de caisse + suspension)
   assert.match(sql, /capacity_xof/);
   assert.match(sql, /is_over_limit/);
 });
+
+test('migration 011 — reçus numérotés, chaînés et immuables', () => {
+  const sql = getMigrationSql('011');
+  assert.ok(sql.length > 1000, 'Expected migration 011 SQL content to be populated');
+
+  // Non destructif et rejouable
+  assert.doesNotMatch(sql, /\bDROP\s+TABLE\b/i);
+  assert.doesNotMatch(sql, /\bTRUNCATE\b/i);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.receipts/);
+
+  // Un encaissement = un reçu, numérotation et séquence uniques
+  assert.match(sql, /CREATE UNIQUE INDEX IF NOT EXISTS uq_receipts_payment/);
+  assert.match(sql, /CREATE UNIQUE INDEX IF NOT EXISTS uq_receipts_sequence/);
+  assert.match(sql, /number TEXT NOT NULL UNIQUE/);
+
+  // Chaîne d'empreintes + annulation motivée
+  assert.match(sql, /hash TEXT NOT NULL/);
+  assert.match(sql, /previous_hash TEXT NOT NULL/);
+  assert.match(sql, /CHECK \(status <> 'VOID' OR length\(btrim\(void_reason\)\) >= 5\)/);
+
+  // Journal immuable : pas de suppression, champs scellés protégés par trigger
+  assert.match(sql, /CREATE OR REPLACE FUNCTION public\.prevent_receipt_rewrite\(\)/);
+  assert.match(sql, /CREATE TRIGGER trg_receipts_immutable/);
+  assert.match(sql, /RAISE EXCEPTION 'Un reçu ne peut pas être supprimé/);
+  assert.match(sql, /CREATE POLICY receipts_no_delete ON public\.receipts[\s\S]*?USING \(false\)/);
+});

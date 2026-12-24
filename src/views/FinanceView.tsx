@@ -30,6 +30,8 @@ export function FinanceView({
 }) {
   const [subTab, setSubTab] = useState<'PAYMENTS' | 'RECONCILIATION' | 'SETTLEMENTS' | 'REFUNDS' | 'LEDGER' | 'EXPENSES'>('PAYMENTS');
   const [collectPay, setCollectPay] = useState<CashCollection | null>(null);
+  // C4 — annulation de reçu
+  const [voidTarget, setVoidTarget] = useState<{ number: string; reason: string } | null>(null);
   const [collectForm, setCollectForm] = useState({
     collectedAmountXof: 0,
     /** Personne ayant physiquement reçu les espèces. */
@@ -224,6 +226,19 @@ export function FinanceView({
         reason: '',
         markSubOrderRefunded: true,
       });
+      onRefresh();
+    } catch (err) {
+      notify('error', (err as Error).message);
+    }
+  };
+
+  const handleVoidReceipt = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!voidTarget) return;
+    try {
+      await api.voidReceipt(voidTarget.number, voidTarget.reason);
+      notify('success', `Reçu ${voidTarget.number} annulé — il reste dans le journal.`);
+      setVoidTarget(null);
       onRefresh();
     } catch (err) {
       notify('error', (err as Error).message);
@@ -476,6 +491,29 @@ export function FinanceView({
                     <td className="px-5 py-3.5">
                       <p className="font-mono font-semibold text-slate-900">{pay.orderReference}</p>
                       <p className="text-xs font-mono text-slate-500">{pay.reference}</p>
+                      {(() => {
+                        const receipt = (data.receipts ?? []).find((r) => r.paymentId === pay.id);
+                        if (!receipt) return null;
+                        return (
+                          <p className="mt-0.5 text-[11px] flex items-center gap-1.5">
+                            <a
+                              href={`/api/v1/receipts/${encodeURIComponent(receipt.number)}/print`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="font-mono font-semibold text-teal-700 hover:underline"
+                            >
+                              {receipt.number}
+                            </a>
+                            {receipt.status === 'VOID' ? (
+                              <span className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 font-semibold">
+                                annulé
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">reçu client</span>
+                            )}
+                          </p>
+                        );
+                      })()}
                     </td>
                     <td className="px-4 py-3.5 text-xs text-slate-700 whitespace-nowrap">
                       {PAYMENT_METHOD_LABELS[pay.method]}
@@ -535,6 +573,23 @@ export function FinanceView({
                           {pay.status === 'REFUNDED' ? 'Remboursé' : 'Verrouillé'}
                         </span>
                       )}
+                      {(() => {
+                        const receipt = (data.receipts ?? []).find(
+                          (r) => r.paymentId === pay.id && r.status === 'ISSUED'
+                        );
+                        if (!receipt) return null;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setVoidTarget({ number: receipt.number, reason: '' });
+                            }}
+                            className="ml-2 px-2 py-1 rounded-md border border-slate-300 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            Annuler le reçu
+                          </button>
+                        );
+                      })()}
                     </td>
                   </tr>
                 ))}
@@ -1099,6 +1154,44 @@ export function FinanceView({
             </button>
             <button type="submit" className="px-4 py-2 rounded-md bg-slate-900 text-white text-xs font-medium hover:bg-slate-800">
               Valider le remboursement
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={voidTarget !== null}
+        onClose={() => setVoidTarget(null)}
+        title={`Annuler le reçu ${voidTarget?.number ?? ''}`}
+      >
+        <form onSubmit={handleVoidReceipt} className="space-y-4">
+          <p className="text-xs text-slate-600">
+            Un reçu ne se supprime jamais : il passe en « annulé », garde son empreinte et reste
+            dans le journal. Émettez un nouveau reçu si un encaissement correctif a lieu.
+          </p>
+          <label className="block text-xs font-medium text-slate-700">
+            Motif de l’annulation *
+            <textarea
+              required
+              rows={2}
+              value={voidTarget?.reason ?? ''}
+              onChange={(e) =>
+                setVoidTarget((current) => (current ? { ...current, reason: e.target.value } : current))
+              }
+              placeholder="Ex. erreur de montant, remboursement intégral au client…"
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+            />
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setVoidTarget(null)}
+              className="px-4 py-2 rounded-md border border-slate-300 text-xs font-medium"
+            >
+              Retour
+            </button>
+            <button type="submit" className="px-4 py-2 rounded-md bg-red-600 text-white text-xs font-medium hover:bg-red-700">
+              Annuler le reçu
             </button>
           </div>
         </form>

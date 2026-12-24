@@ -331,6 +331,64 @@ export interface CourierCashPosition {
   lastMovementAt: string | null;
 }
 
+/**
+ * Reçu d'encaissement (chantier C4) — preuve numérotée remise au client.
+ *
+ * Chaque encaissement à la livraison produit **un** reçu, chaîné aux précédents
+ * par empreinte SHA-256 : réécrire un reçu casse la chaîne et devient détectable.
+ */
+export type ReceiptStatus = 'ISSUED' | 'VOID';
+
+export interface ReceiptLine {
+  label: string;
+  variantLabel: string;
+  quantity: number;
+  unitPriceXof: number;
+  totalXof: number;
+}
+
+export interface Receipt {
+  id: string;
+  /** Numéro légal du reçu : `REC-AAAA-NNNNNN`, unique et séquentiel. */
+  number: string;
+  /** Rang dans la chaîne d'empreintes (1 = premier reçu). */
+  sequence: number;
+  orderId: string;
+  orderReference: string;
+  paymentId: string | null;
+  courierId: string | null;
+  /** « Reçu par » : le livreur qui a physiquement encaissé. */
+  receivedBy: string;
+  customerName: string;
+  /** Téléphone masqué côté public (`+225 07 ** ** 01`). */
+  customerPhone: string;
+  commune: string;
+  lines: ReceiptLine[];
+  subtotalXof: number;
+  deliveryFeeXof: number;
+  discountXof: number;
+  totalXof: number;
+  amountPaidXof: number;
+  changeGivenXof: number;
+  paymentMethod: PaymentMethod;
+  issuedAt: string;
+  issuedBy: string;
+  status: ReceiptStatus;
+  voidedAt: string | null;
+  voidReason: string;
+  /** Code court à dicter au client pour vérifier le reçu par téléphone. */
+  verificationCode: string;
+  /** SHA-256 du contenu canonique du reçu. */
+  hash: string;
+  /** Empreinte du reçu précédent (chaîne). */
+  previousHash: string;
+}
+
+export const RECEIPT_STATUS_LABELS: Record<ReceiptStatus, string> = {
+  ISSUED: 'Émis',
+  VOID: 'Annulé',
+};
+
 export type CashClosingStatus = 'OPEN' | 'PENDING_VALIDATION' | 'VALIDATED' | 'APPROVED';
 
 export const CASH_CLOSING_LABELS: Record<CashClosingStatus, string> = {
@@ -719,7 +777,7 @@ export interface AuditLog {
   actor: string;
   role: RoleCode;
   action: string;
-  entityType: 'COURIER' | 'SUPPLIER' | 'PRODUCT' | 'OFFER' | 'INVENTORY' | 'ORDER' | 'SUB_ORDER' | 'PAYMENT' | 'CASH' | 'CASH_CLOSING' | 'BANK_DEPOSIT' | 'SETTLEMENT' | 'EXPENSE' | 'REFUND' | 'RECONCILIATION' | 'SETTINGS' | 'CATEGORY' | 'BRAND' | 'USER';
+  entityType: 'COURIER' | 'RECEIPT' | 'SUPPLIER' | 'PRODUCT' | 'OFFER' | 'INVENTORY' | 'ORDER' | 'SUB_ORDER' | 'PAYMENT' | 'CASH' | 'CASH_CLOSING' | 'BANK_DEPOSIT' | 'SETTLEMENT' | 'EXPENSE' | 'REFUND' | 'RECONCILIATION' | 'SETTINGS' | 'CATEGORY' | 'BRAND' | 'USER';
   entityId: string;
   summary: string;
   beforeValue: string | null;
@@ -1340,6 +1398,8 @@ export interface DatabaseState {
   cashClosings: CashClosing[];
   /** Dépôts bancaires des remises — chantier C3. */
   bankDeposits: BankDeposit[];
+  /** Reçus d'encaissement numérotés et chaînés — chantier C4. */
+  receipts: Receipt[];
   settlements: SupplierSettlement[];
   expenses: ExpenseRecord[];
   refunds?: RefundRecord[];

@@ -292,8 +292,65 @@ Migration `010_courier_cash_safeguards.sql` : `couriers.float_xof` (défaut 5 00
 `suspended_at`, `suspension_reason`, `suspension_mode` (`AUTO_LIMIT`/`MANUAL`), index partiel
 sur les suspendus et vue `courier_cash_safeguards` (solde, fonds, capacité, dépassement).
 
-## 11. Hors périmètre (chantiers suivants)
+## 11. Reçu client numéroté (C4)
 
-- C4 : reçu client imprimable / WhatsApp.
+Chaque encaissement en espèces produit un reçu. Le reçu est émis **dans la
+transaction de l'encaissement** : il ne peut pas exister d'espèces encaissées sans
+preuve client.
+
+### 11.1 Identité du reçu
+
+| Champ | Rôle |
+| --- | --- |
+| `number` | `REC-AAAA-NNNNNN`, séquentiel par exercice, unique |
+| `sequence` | rang dans la chaîne d'empreintes |
+| `hash` / `previousHash` | chaîne SHA-256 : modifier un reçu casse la suite |
+| `verificationCode` | 8 caractères (début + fin de l'empreinte), dictables au téléphone |
+| `amountPaidXof` / `changeGivenXof` | espèces réellement encaissées et monnaie rendue |
+| `status` | `ISSUED` ou `VOID` — **jamais de suppression** |
+
+Un encaissement donne **un seul** reçu : un ré-appel renvoie le reçu existant
+(`created: false`). Le rattrapage est possible via `POST /receipts` sur une
+commande déjà encaissée avant l'introduction des reçus.
+
+### 11.2 Vérification
+
+`GET /receipts/:number/verify` recalcule l'empreinte, vérifie le lien avec le
+prédécesseur **et** l'intégrité de toute la chaîne. Une falsification produit
+`hashIntact: false` et `chainValid: false` avec le reçu fautif dans le motif.
+
+`GET /public/receipts/:number` (sans authentification) renvoie la vue publique :
+téléphone masqué (`+225 07 ** ** 44`), pas d'adresse, montant encaissé, statut et
+motif d'annulation éventuel. C'est la cible du QR.
+
+### 11.3 Impression et QR
+
+- `GET /public/receipts/:number/print` et `GET /receipts/:number/print` servent un
+  **HTML autonome** (`@page size: 58mm auto`, largeur `58mm`) : impression
+  thermique depuis le portail livreur, ou depuis le téléphone du client.
+- Le QR est généré **côté serveur en SVG inline** (`server/lib/qr.ts`,
+  `qrcode-generator`) : aucune API externe, aucun appel réseau à l'impression.
+- Le ticket porte : plateforme, numéro, date, commande, client, commune, encaissé
+  par, lignes d'articles, sous-total, livraison, total, espèces reçues, monnaie,
+  QR, code de vérification, URL et empreinte tronquée.
+
+### 11.4 Annulation
+
+`POST /receipts/:number/void` (droit `finance`) exige un motif ≥ 5 caractères :
+le reçu passe en `VOID`, garde son empreinte et son rang, et reste interrogeable
+pendant toute la durée de conservation. La migration 011 ajoute un trigger qui
+interdit la suppression et la réécriture des champs scellés (numéro, empreintes,
+montants, date).
+
+### 11.5 Tests
+
+`tests/receipts.test.ts` (12 tests) : numérotation par exercice, unicité par
+encaissement, chaîne (scellement, rupture détectée), vérification par code court,
+annulation motivée sans suppression, masquage du téléphone, rendu 58 mm + QR +
+échappement HTML, parcours HTTP livraison → reçu → public → annulation.
+
+## 12. Hors périmètre (chantiers suivants)
+
 - C5 : écarts et retenues (barème, imputation sur la paie du livreur) — le motif
   et l'`ADJUST` de C3 sont la matière première de ce chantier.
+- C9 : envoi automatique du reçu par SMS/WhatsApp (le lien imprimable existe déjà).

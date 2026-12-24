@@ -69,6 +69,7 @@ const EXPECTED_TABLES = [
   "cash_movements",
   "cash_closings",
   "bank_deposits",
+  "receipts",
   "supplier_settlements",
   "expenses",
   "financial_ledger",
@@ -90,10 +91,13 @@ export function getSupabaseClient(): SupabaseClient | null {
 }
 
 export function getMigrationSql(
-  file: "001" | "002" | "003" | "004" | "005" | "006" | "007" | "008" | "009" | "010" = "001",
+  file:
+    | "001" | "002" | "003" | "004" | "005" | "006" | "007" | "008" | "009" | "010" | "011" = "001",
 ): string {
   const filename =
-    file === "010"
+    file === "011"
+      ? "011_receipts.sql"
+      : file === "010"
       ? "010_courier_cash_safeguards.sql"
       : file === "009"
       ? "009_cash_closings_deposits.sql"
@@ -638,6 +642,39 @@ function buildSyncSteps(state: DatabaseState): SyncStep[] {
       })),
     },
     {
+      key: "receipts",
+      table: "receipts",
+      rows: (state.receipts || []).map((r) => ({
+        id: r.id,
+        number: r.number,
+        sequence: r.sequence,
+        order_id: r.orderId,
+        order_reference: r.orderReference,
+        payment_id: r.paymentId,
+        courier_id: r.courierId,
+        received_by: r.receivedBy,
+        customer_name: r.customerName,
+        customer_phone: r.customerPhone,
+        commune: r.commune,
+        lines: r.lines,
+        subtotal_xof: r.subtotalXof,
+        delivery_fee_xof: r.deliveryFeeXof,
+        discount_xof: r.discountXof,
+        total_xof: r.totalXof,
+        amount_paid_xof: r.amountPaidXof,
+        change_given_xof: r.changeGivenXof,
+        payment_method: r.paymentMethod,
+        issued_at: r.issuedAt,
+        issued_by: r.issuedBy,
+        status: r.status,
+        voided_at: r.voidedAt,
+        void_reason: r.voidReason,
+        verification_code: r.verificationCode,
+        hash: r.hash,
+        previous_hash: r.previousHash,
+      })),
+    },
+    {
       key: "bankDeposits",
       table: "bank_deposits",
       rows: (state.bankDeposits || []).map((d) => ({
@@ -774,6 +811,8 @@ export async function syncStateToSupabase(
       const hint =
         step.table === "cash_movements"
           ? " Appliquez la migration 008 (supabase/migrations/008_courier_cash_register.sql)."
+          : step.table === "receipts"
+            ? " Appliquez la migration 011 (supabase/migrations/011_receipts.sql)."
           : step.table === "cash_closings" || step.table === "bank_deposits"
             ? " Appliquez la migration 009 (supabase/migrations/009_cash_closings_deposits.sql)."
             : "";
@@ -841,6 +880,7 @@ export async function loadStateFromSupabase(): Promise<DatabaseState | null> {
     cashRes,
     closingRes,
     depositRes,
+    receiptRes,
     settRes,
     expRes,
     ledRes,
@@ -881,6 +921,11 @@ export async function loadStateFromSupabase(): Promise<DatabaseState | null> {
       .from("bank_deposits")
       .select("*")
       .order("business_date", { ascending: false })
+      .then((r) => (r.error ? { data: [], error: r.error } : r)),
+    sb
+      .from("receipts")
+      .select("*")
+      .order("sequence", { ascending: true })
       .then((r) => (r.error ? { data: [], error: r.error } : r)),
     sb
       .from("supplier_settlements")
@@ -1114,6 +1159,35 @@ export async function loadStateFromSupabase(): Promise<DatabaseState | null> {
       note: c.note || "",
       lockedAt: c.locked_at ?? null,
       createdAt: c.created_at,
+    })),
+    receipts: (receiptRes.data || []).map((r) => ({
+      id: r.id,
+      number: r.number,
+      sequence: r.sequence,
+      orderId: r.order_id,
+      orderReference: r.order_reference,
+      paymentId: r.payment_id ?? null,
+      courierId: r.courier_id ?? null,
+      receivedBy: r.received_by,
+      customerName: r.customer_name,
+      customerPhone: r.customer_phone || "",
+      commune: r.commune || "",
+      lines: r.lines || [],
+      subtotalXof: r.subtotal_xof,
+      deliveryFeeXof: r.delivery_fee_xof,
+      discountXof: r.discount_xof,
+      totalXof: r.total_xof,
+      amountPaidXof: r.amount_paid_xof,
+      changeGivenXof: r.change_given_xof,
+      paymentMethod: r.payment_method,
+      issuedAt: r.issued_at,
+      issuedBy: r.issued_by,
+      status: r.status,
+      voidedAt: r.voided_at ?? null,
+      voidReason: r.void_reason || "",
+      verificationCode: r.verification_code,
+      hash: r.hash,
+      previousHash: r.previous_hash,
     })),
     bankDeposits: (depositRes.data || []).map((d) => ({
       id: d.id,

@@ -10,6 +10,7 @@ import {
   syncCourierSuspension,
   upsertCollectMovement,
 } from './cashRegister.ts';
+import { issueReceipt } from './receipts.ts';
 
 /** Statuts de sous-commande considérés comme « livrée » (le colis est parti). */
 export const DELIVERED_SUB_STATUSES: SupplierSubOrder['status'][] = [
@@ -83,12 +84,20 @@ export interface DeliveryCollectionResult {
   paymentStatus: CashCollection['status'] | null;
   movement: CashMovement | null;
   receipt: {
+    /** Numéro légal du reçu (`REC-AAAA-NNNNNN`) — chantier C4. */
     number: string;
+    receiptId: string;
     orderReference: string;
     amountXof: number;
     changeGivenXof: number;
     receivedBy: string;
     receivedAt: string;
+    verificationCode: string;
+    hash: string;
+    verifyUrl: string;
+    printUrl: string;
+    /** Référence de l'encaissement (grand livre) — `CASH-xxx`. */
+    paymentReference: string;
   } | null;
   /** Solde de caisse du livreur après encaissement (null si rien encaissé). */
   courierBalanceAfterXof: number | null;
@@ -249,6 +258,19 @@ export function collectCashAtDelivery(
   // Plafond dépassé → le livreur est suspendu pour les nouvelles courses cash.
   const suspension = syncCourierSuspension(state, courierId, { actor: input.actor, now });
 
+  // C4 : le reçu numéroté est émis dans la même transaction que l'encaissement,
+  // donc il n'existe jamais d'espèces encaissées sans preuve client.
+  const issued = issueReceipt(state, {
+    orderId: order.id,
+    paymentId: payment.id,
+    courierId,
+    receivedBy: courierName,
+    amountPaidXof: net,
+    changeGivenXof: change,
+    actor: input.actor,
+    now,
+  });
+
   return {
     dueXof: due,
     receivedXof: received,
@@ -260,12 +282,18 @@ export function collectCashAtDelivery(
     paymentStatus: payment.status,
     movement,
     receipt: {
-      number: payment.reference,
+      number: issued.receipt.number,
+      receiptId: issued.receipt.id,
       orderReference: order.reference,
-      amountXof: net,
+      amountXof: issued.receipt.amountPaidXof,
       changeGivenXof: change,
       receivedBy: courierName,
-      receivedAt: now,
+      receivedAt: issued.receipt.issuedAt,
+      verificationCode: issued.receipt.verificationCode,
+      hash: issued.receipt.hash,
+      verifyUrl: `/api/v1/public/receipts/${issued.receipt.number}`,
+      printUrl: `/api/v1/public/receipts/${issued.receipt.number}/print`,
+      paymentReference: payment.reference,
     },
     courierBalanceAfterXof: balanceAfter,
     overLimit: limit > 0 && balanceAfter !== null && balanceAfter > limit,

@@ -268,6 +268,7 @@ function createEmptyProductionState(): DatabaseState {
     cashMovements: [],
     cashClosings: [],
     bankDeposits: [],
+  receipts: [],
     settlements: [],
     expenses: [],
     refunds: [],

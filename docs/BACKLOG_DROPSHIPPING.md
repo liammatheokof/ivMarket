@@ -219,7 +219,29 @@ de reconstruire.
 - **Réutiliser :** `ReconciliationPreview/Confirm` (`financeExtras.ts`) et le modèle `ReconciliationRecord` — le rapprochement devient **interne (caisse)** puis **bancaire**.
 - **Critères :** une journée ne peut pas être clôturée deux fois ; la somme des remises = dépôts bancaires du jour ; un écart bloque la clôture sans motif ; Z exportable CSV/PDF.
 
-#### **C4 · Reçu client et preuve d'encaissement** — 2–3 j
+#### **C4 · Reçu client et preuve d'encaissement** — 2–3 j — ✅ **livré**
+
+> **Implémenté** (voir `docs/CAISSE.md` §11) :
+> - reçu **`REC-AAAA-NNNNNN`** émis dans la transaction de l'encaissement : jamais
+>   d'espèces encaissées sans preuve client ; un encaissement = un reçu (idempotent) ;
+> - **journal immuable** : chaîne SHA-256 (`hash` + `previousHash`), vérification de
+>   la chaîne complète, annulation motivée en `VOID` (aucune suppression) ;
+> - **QR de vérification** autonome (SVG inline, aucune API externe) + code court à
+>   8 caractères dictable au téléphone ;
+> - **page imprimable 58 mm** (HTML autonome, `@page size: 58mm auto`) servie par
+>   l'API : impression thermique depuis le portail livreur, ou depuis le téléphone
+>   du client via la page publique ;
+> - vue publique masquée (téléphone `+225 07 ** ** 44`, pas d'adresse) ;
+> - UI : portail livreur « Mes derniers reçus » (imprimer), Finance › Encaissements
+>   (numéro de reçu, impression, annulation motivée) ;
+> - migration `011_receipts.sql` (unicité paiement/séquence, trigger d'immuabilité,
+>   annulation sans suppression) ;
+> - **12 tests dédiés** `tests/receipts.test.ts` + 1 test de migration.
+>
+> **Reste hors C4 :** envoi automatique SMS/WhatsApp du lien (dépend de C9) et
+> mentions fiscales définitives (TVA) à arbitrer avec le comptable.
+
+##### Détail initial du chantier
 - **À faire :** reçu numéroté (mentions légales ivoiriennes, TVA plus tard), QR de vérification, envoi SMS/WhatsApp, impression thermique 58 mm depuis le portail livreur, journal immuable (hash chaîné).
 - **Critères :** chaque livraison COD produit un reçu unique et vérifiable ; un reçu rejoué après 2 ans est retrouvable.
 

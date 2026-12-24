@@ -133,7 +133,7 @@ export function CourierPortalView({
         refusalReason: refusalReason.trim(),
       })) as {
         cash?: { netXof: number; refused: boolean; overLimit: boolean; courierBalanceAfterXof: number | null };
-        receipt?: { number: string; amountXof: number } | null;
+        receipt?: { number: string; amountXof: number; printUrl?: string } | null;
       };
       const cash = result.cash;
       if (cash && cash.netXof > 0) {
@@ -320,6 +320,51 @@ export function CourierPortalView({
                     </p>
                   )}
                 </div>
+              </div>
+            )}
+
+            {overview.receipts.length > 0 && (
+              <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+                <div className="px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
+                  <h2 className="text-sm font-semibold text-slate-900">Mes derniers reçus</h2>
+                  <span className="text-[11px] text-slate-500">
+                    {overview.receipts.length} reçu(s) · imprimables en 58 mm
+                  </span>
+                </div>
+                <ul className="divide-y divide-slate-100">
+                  {overview.receipts.map((receipt) => (
+                    <li key={receipt.number} className="px-4 py-2.5 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-mono text-xs font-semibold text-slate-900">
+                          {receipt.number}
+                          {receipt.status === 'VOID' && (
+                            <span className="ml-1.5 inline-flex px-1.5 py-0.5 rounded bg-red-50 text-red-700 text-[10px] font-semibold">
+                              annulé
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {receipt.orderReference} · {receipt.customerName} ·{' '}
+                          {new Date(receipt.issuedAt).toLocaleString('fr-FR')} · code{' '}
+                          <span className="font-mono">{receipt.verificationCode}</span>
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono text-xs font-semibold text-slate-900">
+                          {formatXOF(receipt.amountPaidXof)}
+                        </span>
+                        <a
+                          href={receipt.printUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-2.5 py-1 rounded-md border border-slate-300 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                        >
+                          Imprimer
+                        </a>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
 

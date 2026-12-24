@@ -217,7 +217,12 @@ test('C2 · encaissement complet : CashCollection + mouvement + grand livre', ()
   assert.equal(result.dueXof, 22000);
   assert.equal(result.netXof, 22000, 'le livreur ne garde que le net de la monnaie rendue');
   assert.equal(result.receipt?.amountXof, 22000);
-  assert.equal(result.receipt?.number, 'CASH-777');
+  // C4 : le reçu porte son propre numéro légal ; `CASH-777` reste la référence
+  // de l'encaissement au grand livre.
+  assert.match(String(result.receipt?.number), /^REC-\d{4}-\d{6}$/);
+  assert.equal(result.receipt?.paymentReference, 'CASH-777');
+  assert.match(String(result.receipt?.verificationCode), /^[0-9A-F]{8}$/);
+  assert.equal(state.receipts.length, 1, 'un reçu est archivé dans le journal');
 
   const payment = state.payments[0];
   assert.equal(payment.status, 'COLLECTED');

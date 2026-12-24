@@ -146,6 +146,208 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /public/receipts/{number}:
+    parameters:
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Numéro `REC-AAAA-NNNNNN` ou code de vérification à 8 caractères
+    get:
+      tags: [Reçus]
+      operationId: getPublicReceipt
+      summary: Vérification publique d'un reçu (aucune authentification)
+      description: >-
+        Retourne la vue publique du reçu (téléphone masqué, coordonnées internes
+        absentes) et l'état de la chaîne d'empreintes. Cible du QR imprimé.
+      security: []
+      responses:
+        '200':
+          description: Reçu trouvé (valide ou annulé, avec le motif)
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /public/receipts/{number}/print:
+    parameters:
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Reçus]
+      operationId: printPublicReceipt
+      summary: Reçu imprimable 58 mm (HTML autonome avec QR)
+      security: []
+      responses:
+        '200':
+          description: Page HTML prête à imprimer
+          content:
+            text/html:
+              schema:
+                type: string
+        '404':
+          description: Reçu introuvable (texte brut)
+  /receipts:
+    get:
+      tags: [Reçus]
+      operationId: listReceipts
+      summary: Journal des reçus (jour, livreur, recherche)
+      parameters:
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: courierId
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Reçus filtrés, totaux émis/annulés et liens de vérification
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Reçus]
+      operationId: issueReceiptForOrder
+      summary: Émettre (ou retourner) le reçu d'un encaissement (droit finance)
+      description: >-
+        Idempotent : un encaissement possède au plus un reçu. Sert au rattrapage
+        d'un encaissement enregistré avant l'introduction des reçus.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId]
+              properties:
+                orderId:
+                  type: string
+                paymentId:
+                  type: string
+                  nullable: true
+      responses:
+        '201':
+          description: Reçu émis
+        '200':
+          description: Reçu déjà existant pour cet encaissement
+        '400':
+          description: Aucun encaissement à attester
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /receipts/{number}:
+    parameters:
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Reçus]
+      operationId: getReceipt
+      summary: Détail d'un reçu et état de la chaîne
+      responses:
+        '200':
+          description: Reçu complet, empreinte intacte / chaîne liée / chaîne valide
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /receipts/{number}/verify:
+    parameters:
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Reçus]
+      operationId: verifyReceipt
+      summary: Vérifier l'intégrité d'un reçu et de la chaîne complète
+      responses:
+        '200':
+          description: Résultat de vérification (hashIntact, chainLinked, chainValid, motif)
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Reçu introuvable
+  /receipts/{number}/void:
+    parameters:
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Reçus]
+      operationId: voidReceipt
+      summary: Annuler un reçu (motif ≥ 5 caractères, droit finance)
+      description: Le reçu n'est jamais supprimé : il passe en VOID et reste dans le journal.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 5
+                  maxLength: 240
+      responses:
+        '200':
+          description: Reçu annulé
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Reçu déjà annulé
+  /receipts/{number}/print:
+    parameters:
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Reçus]
+      operationId: printReceipt
+      summary: Impression back-office (coordonnées complètes)
+      responses:
+        '200':
+          description: Page HTML imprimable
+          content:
+            text/html:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Reçu introuvable (texte brut)
   /cash/closings:
     get:
       tags: [Caisse]
@@ -575,7 +777,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: ['001', '002', '003', '004', '005', '006', '007', '008', '009', '010']
+            enum: ['001', '002', '003', '004', '005', '006', '007', '008', '009', '010', '011']
             default: '001'
       responses:
         '200':

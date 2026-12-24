@@ -527,6 +527,21 @@ portalsRouter.get('/courier/overview', requirePermission('courier_portal'), (req
             })),
         }
       : null,
+    receipts: (state.receipts || [])
+      .filter((r) => r.courierId === courier.id)
+      .sort((a, b) => new Date(b.issuedAt).getTime() - new Date(a.issuedAt).getTime())
+      .slice(0, 10)
+      .map((r) => ({
+        number: r.number,
+        orderReference: r.orderReference,
+        customerName: r.customerName,
+        amountPaidXof: r.amountPaidXof,
+        changeGivenXof: r.changeGivenXof,
+        issuedAt: r.issuedAt,
+        status: r.status,
+        verificationCode: r.verificationCode,
+        printUrl: `/api/v1/public/receipts/${r.number}/print`,
+      })),
     kpis: {
       toPickupCount: assigned.filter((s) => s.status === 'READY_FOR_PICKUP').length,
       inTransitCount: assigned.filter((s) => ['PICKED_UP', 'IN_TRANSIT'].includes(s.status)).length,

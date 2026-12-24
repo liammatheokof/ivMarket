@@ -3,6 +3,7 @@ import type {
   BankDeposit,
   Brand,
   CashClosing,
+  Receipt,
   CashRegisterOverview,
   DashboardMetrics,
   DatabaseState,
@@ -152,6 +153,18 @@ export interface CourierPortalOverview {
       occurredAt: string;
     }>;
   } | null;
+  /** Reçus émis par ce livreur (C4). */
+  receipts: Array<{
+    number: string;
+    orderReference: string;
+    customerName: string;
+    amountPaidXof: number;
+    changeGivenXof: number;
+    issuedAt: string;
+    status: 'ISSUED' | 'VOID';
+    verificationCode: string;
+    printUrl: string;
+  }>;
   deliveries: Array<{
     id: string;
     reference: string;
@@ -503,6 +516,32 @@ export const api = {
     request(`/api/v1/couriers/${id}/cash-limit`, {
       method: 'PATCH',
       body: JSON.stringify({ cashLimitXof, ...(floatXof !== undefined ? { floatXof } : {}) }),
+    }),
+  receipts: (params: { date?: string; courierId?: string; search?: string } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.date) qs.set('date', params.date);
+    if (params.courierId) qs.set('courierId', params.courierId);
+    if (params.search) qs.set('search', params.search);
+    const query = qs.toString();
+    return request<{
+      count: number;
+      totals: { issued: number; voided: number; amountXof: number };
+      receipts: Array<Receipt & { verifyUrl: string; printUrl: string }>;
+    }>(`/api/v1/receipts${query ? `?${query}` : ''}`);
+  },
+  receipt: (number: string) =>
+    request<{
+      receipt: Receipt | null;
+      valid: boolean;
+      hashIntact: boolean;
+      chainLinked: boolean;
+      chainValid: boolean;
+      reason: string;
+    }>(`/api/v1/receipts/${encodeURIComponent(number)}`),
+  voidReceipt: (number: string, reason: string) =>
+    request<Receipt>(`/api/v1/receipts/${encodeURIComponent(number)}/void`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
     }),
   cashClosings: (date?: string, courierId?: string) => {
     const qs = new URLSearchParams();
